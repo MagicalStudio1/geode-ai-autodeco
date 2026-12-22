@@ -23,6 +23,9 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
+    env:
+      CXXFLAGS: "-DFMT_CONSTEVAL="
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
