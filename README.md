@@ -7,6 +7,8 @@ Tự động trang trí block đang chọn trong Editor. Chạy **offline** bằ
 - Trộn 2 phong cách (10–50%), mức chi tiết 0–100%, seed tái lập được.
 - Bật/tắt Glow, Background, Hiệu ứng (hạt), Viền, Tối ưu.
 - Ô ý tưởng tiếng Việt (có/không dấu) và tiếng Anh, ví dụ `Ocean xanh lam, glow nhẹ`.
+- Deco có cấu trúc: lõi tối, viền sáng ở cạnh lộ ra, vạch sáng; gai được viền hai cạnh.
+- Popup có lưới chọn phong cách và khung xem trước sơ đồ; nút **Xóa deco**.
 - Xem trước: **Giữ / Thử lại / Bỏ**. Vẫn dùng được Undo (Ctrl+Z).
 - Màu được gán qua color channel (800–999) nên lưu cùng level.
 - Deco đặt NoTouch, không ảnh hưởng lối chơi; giới hạn số object mỗi lần.

@@ -8,7 +8,9 @@
 using namespace geode::prelude;
 
 namespace {
-    enum Option { Glow, Background, Effects, Frame, Optimize, AutoSelect };
+    enum Option { Glow, Background, Effects, Frame, Optimize, AutoSelect, Structure };
+
+    constexpr float CANVAS_W = 210.f, CANVAS_H = 88.f;
 }
 
 DecoPopup* DecoPopup::create(EditorUI* editorUI) {
@@ -22,7 +24,7 @@ DecoPopup* DecoPopup::create(EditorUI* editorUI) {
 }
 
 bool DecoPopup::init(EditorUI* editorUI) {
-    if (!Popup::init(440.f, 300.f)) return false;
+    if (!Popup::init(470.f, 300.f)) return false;
 
     m_editorUI = editorUI;
     this->setTitle("AI Auto Deco");
@@ -34,13 +36,12 @@ bool DecoPopup::init(EditorUI* editorUI) {
     m_options.effects = mod->getSavedValue<bool>("effects", true);
     m_options.frame = mod->getSavedValue<bool>("frame", true);
     m_options.optimize = mod->getSavedValue<bool>("optimize", true);
+    m_options.structure = mod->getSavedValue<bool>("structure", true);
     m_options.mixPercent = std::clamp<int>(mod->getSavedValue<int64_t>("mix-percent", 30), 10, 50);
     m_styleIndex = deco::styleIndex(m_options.styleId);
 
-    float const cx = m_mainLayer->getContentSize().width / 2.f;
-
-    auto label = [&](char const* text, float scale, float x, float y, char const* font = "bigFont.fnt") {
-        auto* l = CCLabelBMFont::create(text, font);
+    auto label = [&](char const* text, float scale, float x, float y) {
+        auto* l = CCLabelBMFont::create(text, "bigFont.fnt");
         l->setScale(scale);
         l->setPosition({ x, y });
         m_mainLayer->addChild(l);
@@ -51,15 +52,6 @@ bool DecoPopup::init(EditorUI* editorUI) {
     menu->setPosition({ 0.f, 0.f });
     m_mainLayer->addChild(menu);
 
-    auto arrow = [&](char const* frame, float x, float y, float scale, int delta, SEL_MenuHandler sel) {
-        auto* spr = CCSprite::createWithSpriteFrameName(frame);
-        spr->setScale(scale);
-        auto* btn = CCMenuItemSpriteExtra::create(spr, this, sel);
-        btn->setPosition({ x, y });
-        btn->setTag(delta);
-        menu->addChild(btn);
-    };
-
     auto button = [&](char const* text, char const* bg, float x, float y, float scale, SEL_MenuHandler sel) {
         auto* spr = ButtonSprite::create(text, "goldFont.fnt", bg, .8f);
         spr->setScale(scale);
@@ -68,73 +60,142 @@ bool DecoPopup::init(EditorUI* editorUI) {
         menu->addChild(btn);
     };
 
-    // Phong cach chinh
-    arrow("edit_leftBtn_001.png", cx - 140.f, 250.f, 1.f, -1, menu_selector(DecoPopup::onStyle));
-    arrow("edit_rightBtn_001.png", cx + 140.f, 250.f, 1.f, 1, menu_selector(DecoPopup::onStyle));
-    m_styleNameLabel = label("", .7f, cx, 254.f, "goldFont.fnt");
-    m_styleDescLabel = label("", .28f, cx, 236.f);
+    // Trai: luoi 20 phong cach
+    auto const& all = deco::styles();
+    for (size_t i = 0; i < all.size(); ++i) {
+        auto* spr = ButtonSprite::create(all[i].name.c_str(), 70, true, "bigFont.fnt", "GJ_button_04.png", 30.f, .5f);
+        spr->setScale(.62f);
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DecoPopup::onStyle));
+        btn->setPosition({ 40.f + (i % 4) * 55.f, 254.f - (i / 4) * 23.f });
+        btn->setTag(static_cast<int>(i));
+        menu->addChild(btn);
+        m_styleButtons.push_back(spr);
+    }
 
-    // Tron phong cach
-    arrow("edit_leftBtn_001.png", cx - 160.f, 212.f, .65f, -1, menu_selector(DecoPopup::onMix));
-    arrow("edit_rightBtn_001.png", cx + 80.f, 212.f, .65f, 1, menu_selector(DecoPopup::onMix));
-    m_mixLabel = label("", .35f, cx - 40.f, 212.f);
-    button("Ti le", "GJ_button_04.png", cx + 140.f, 212.f, .55f, menu_selector(DecoPopup::onMixPercent));
+    // Phai: khung xem truoc va tron phong cach
+    float const rx = 348.f;
+    m_styleDescLabel = label("", .26f, rx, 265.f);
+    m_canvas = CCDrawNode::create();
+    m_canvas->setPosition({ rx, 213.f });
+    m_mainLayer->addChild(m_canvas);
 
-    m_promptInput = TextInput::create(330.f, "Y tuong, VD: ocean xanh lam, glow nhe");
-    m_promptInput->setPosition({ cx, 182.f });
-    m_mainLayer->addChild(m_promptInput);
+    auto arrow = [&](char const* frame, float x, int delta) {
+        auto* spr = CCSprite::createWithSpriteFrameName(frame);
+        spr->setScale(.55f);
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DecoPopup::onMix));
+        btn->setPosition({ x, 154.f });
+        btn->setTag(delta);
+        menu->addChild(btn);
+    };
+    arrow("edit_leftBtn_001.png", 248.f, -1);
+    arrow("edit_rightBtn_001.png", 414.f, 1);
+    m_mixLabel = label("", .3f, 331.f, 154.f);
+    button("Ti le", "GJ_button_04.png", 446.f, 154.f, .45f, menu_selector(DecoPopup::onMixPercent));
 
-    // Muc do chi tiet
-    m_intensityLabel = label("", .32f, cx, 158.f);
-    auto* slider = Slider::create(this, menu_selector(DecoPopup::onIntensity), .7f);
+    m_intensityLabel = label("", .3f, rx, 133.f);
+    auto* slider = Slider::create(this, menu_selector(DecoPopup::onIntensity), .65f);
     slider->setValue(m_options.intensity / 100.f);
-    slider->setPosition({ cx, 140.f });
+    slider->setPosition({ rx, 117.f });
     m_mainLayer->addChild(slider);
 
+    m_promptInput = TextInput::create(215.f, "Y tuong: ocean xanh lam");
+    m_promptInput->setPosition({ 122.f, 124.f });
+    m_mainLayer->addChild(m_promptInput);
+
     auto toggle = [&](char const* text, int tag, bool initial, float x, float y) {
-        auto* tog = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(DecoPopup::onOption), .55f);
+        auto* tog = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(DecoPopup::onOption), .5f);
         tog->toggle(initial);
         tog->setPosition({ x, y });
         tog->setTag(tag);
         menu->addChild(tog);
-        auto* l = label(text, .3f, x + 16.f, y);
+        auto* l = label(text, .28f, x + 14.f, y);
         l->setAnchorPoint({ 0.f, .5f });
     };
 
-    toggle("Glow", Glow, m_options.glow, cx - 165.f, 114.f);
-    toggle("Background", Background, m_options.background, cx - 40.f, 114.f);
-    toggle("Hieu ung", Effects, m_options.effects, cx + 85.f, 114.f);
-    toggle("Vien", Frame, m_options.frame, cx - 165.f, 90.f);
-    toggle("Toi uu", Optimize, m_options.optimize, cx - 40.f, 90.f);
-    toggle("Auto khi chon", AutoSelect, mod->getSettingValue<bool>("auto-deco-on-select"), cx + 85.f, 90.f);
+    toggle("Cau truc", Structure, m_options.structure, 30.f, 90.f);
+    toggle("Vach sang", Frame, m_options.frame, 145.f, 90.f);
+    toggle("Glow", Glow, m_options.glow, 260.f, 90.f);
+    toggle("Background", Background, m_options.background, 360.f, 90.f);
+    toggle("Hieu ung", Effects, m_options.effects, 30.f, 63.f);
+    toggle("Toi uu", Optimize, m_options.optimize, 145.f, 63.f);
+    toggle("Auto khi chon", AutoSelect, mod->getSettingValue<bool>("auto-deco-on-select"), 260.f, 63.f);
 
-    label("Seed (trong = ngau nhien)", .3f, cx - 85.f, 62.f);
-    m_seedInput = TextInput::create(140.f, "Seed");
+    m_seedInput = TextInput::create(80.f, "Seed");
     m_seedInput->setCommonFilter(CommonFilter::Uint);
     m_seedInput->setMaxCharCount(9);
-    m_seedInput->setPosition({ cx + 75.f, 62.f });
+    m_seedInput->setScale(.8f);
+    m_seedInput->setPosition({ 418.f, 63.f });
     m_mainLayer->addChild(m_seedInput);
 
-    button("Xem truoc", "GJ_button_01.png", cx - 80.f, 26.f, .8f, menu_selector(DecoPopup::onPreview));
-    button("Ngau nhien", "GJ_button_02.png", cx + 80.f, 26.f, .8f, menu_selector(DecoPopup::onRandom));
+    button("Xoa deco", "GJ_button_06.png", 85.f, 27.f, .7f, menu_selector(DecoPopup::onClear));
+    button("Ngau nhien", "GJ_button_02.png", 235.f, 27.f, .7f, menu_selector(DecoPopup::onRandom));
+    button("Xem truoc", "GJ_button_01.png", 385.f, 27.f, .7f, menu_selector(DecoPopup::onPreview));
 
     this->refresh();
     return true;
 }
 
+// So do mau va bo cuc (khong phai sprite that cua game).
+void DecoPopup::drawPreview() {
+    m_canvas->clear();
+
+    auto quad = [&](float x, float y, float w, float h, float degrees, ccColor4F color) {
+        float r = CC_DEGREES_TO_RADIANS(degrees);
+        float c = std::cos(r), s = std::sin(r);
+        CCPoint v[4] = { { -w/2, -h/2 }, { w/2, -h/2 }, { w/2, h/2 }, { -w/2, h/2 } };
+        for (auto& p : v) p = ccp(x + p.x * c + p.y * s, y - p.x * s + p.y * c);
+        m_canvas->drawPolygon(v, 4, color, 0.f, color);
+    };
+    quad(0.f, 0.f, CANVAS_W, CANVAS_H, 0.f, { .07f, .07f, .1f, 1.f });
+
+    // Mau: be 4x1, mot cot, hai gai.
+    std::vector<deco::Target> sample;
+    for (int i = 0; i < 4; ++i) sample.push_back({ i * 30.f - 45.f, -15.f });
+    sample.push_back({ -45.f, 15.f });
+    for (float x : { 15.f, 45.f }) sample.push_back({ x, 15.f, 1.f, 0.f, deco::Kind::Spike });
+
+    auto options = m_options;
+    options.styleId = deco::styles()[m_styleIndex].id;
+    options.mixStyleId = m_mixIndex < 0 ? "" : deco::styles()[m_mixIndex].id;
+    options.background = false;    // qua lon so voi khung
+    options.seed = 7;
+
+    auto plan = deco::makePlan(sample, options);
+    std::stable_sort(plan.items.begin(), plan.items.end(), [](auto const& a, auto const& b) {
+        return a.zLayer != b.zLayer ? a.zLayer < b.zLayer : a.zOrder < b.zOrder;
+    });
+    for (auto const& p : plan.items) {
+        float x = std::clamp(p.x, -CANVAS_W / 2 + 6, CANVAS_W / 2 - 6);
+        float y = std::clamp(p.y, -CANVAS_H / 2 + 6, CANVAS_H / 2 - 6);
+        ccColor4F color { p.color.r / 255.f, p.color.g / 255.f, p.color.b / 255.f, p.opacity };
+        if (p.role == deco::Role::Glow) {
+            color.a *= .35f;
+            m_canvas->drawDot({ x, y }, std::min(p.scale * 14.f, 24.f), color);
+        } else if (p.role == deco::Role::Accent) {
+            m_canvas->drawDot({ x, y }, std::max(1.f, p.scale * 5.f), color);
+        } else {
+            quad(x, y, p.scale * 30.f, p.sy() * 30.f, p.rotation, color);
+        }
+    }
+}
+
 void DecoPopup::refresh() {
     auto const& all = deco::styles();
-    m_styleNameLabel->setString(all[m_styleIndex].name.c_str());
+    for (size_t i = 0; i < m_styleButtons.size(); ++i) {
+        m_styleButtons[i]->updateBGImage(static_cast<int>(i) == m_styleIndex ? "GJ_button_01.png" : "GJ_button_04.png");
+    }
     m_styleDescLabel->setString(all[m_styleIndex].description.c_str());
+    m_styleDescLabel->limitLabelWidth(220.f, .26f, .1f);
     m_mixLabel->setString(m_mixIndex < 0
         ? "Tron voi: khong"
-        : fmt::format("Tron: {} {}%", all[m_mixIndex].name, m_options.mixPercent).c_str());
+        : fmt::format("{} {}%", all[m_mixIndex].name, m_options.mixPercent).c_str());
+    m_mixLabel->limitLabelWidth(145.f, .3f, .1f);
     m_intensityLabel->setString(fmt::format("Muc do chi tiet: {}%", m_options.intensity).c_str());
+    this->drawPreview();
 }
 
 void DecoPopup::onStyle(CCObject* sender) {
-    int n = static_cast<int>(deco::styles().size());
-    m_styleIndex = (m_styleIndex + static_cast<CCNode*>(sender)->getTag() + n) % n;
+    m_styleIndex = static_cast<CCNode*>(sender)->getTag();
     this->refresh();
 }
 
@@ -167,8 +228,10 @@ void DecoPopup::onOption(CCObject* sender) {
         case Effects: mod->setSavedValue("effects", m_options.effects = on); break;
         case Frame: mod->setSavedValue("frame", m_options.frame = on); break;
         case Optimize: mod->setSavedValue("optimize", m_options.optimize = on); break;
+        case Structure: mod->setSavedValue("structure", m_options.structure = on); break;
         case AutoSelect: mod->setSettingValue<bool>("auto-deco-on-select", on); break;
     }
+    this->drawPreview();
 }
 
 void DecoPopup::start(bool randomStyle) {
@@ -205,4 +268,25 @@ void DecoPopup::onPreview(CCObject*) {
 
 void DecoPopup::onRandom(CCObject*) {
     this->start(true);
+}
+
+void DecoPopup::onClear(CCObject*) {
+    if (!m_editorUI) return;
+    // Ban xem truoc dang mo se khong con hop le sau khi xoa.
+    if (auto* bar = m_editorUI->getChildByID("preview-bar"_spr)) bar->removeFromParent();
+
+    auto found = AIDecoEngine::findDeco(m_editorUI->m_editorLayer);
+    if (found->count() == 0) {
+        Notification::create("Khong co deco nao cua mod.", NotificationIcon::Info)->show();
+        return;
+    }
+    auto* editorUI = m_editorUI;
+    createQuickPopup(
+        "Xoa deco",
+        fmt::format("Xoa {} object deco cua mod trong level? Co the Undo.", found->count()),
+        "Huy", "Xoa",
+        [editorUI, found](auto, bool confirmed) {
+            if (confirmed) AIDecoEngine::removeDeco(editorUI, found);
+        }
+    );
 }

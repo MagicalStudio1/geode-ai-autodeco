@@ -13,7 +13,10 @@ struct Color {
 };
 
 // Thu tu = do uu tien khi phai cat bot vi vuot gioi han object.
-enum class Role { Overlay, Frame, Glow, Accent, Background };
+enum class Role { Core, Edge, Overlay, Frame, Glow, Accent, Background };
+
+// Hinh dang block goc, quyet dinh cach dung cau truc.
+enum class Kind { Block, Spike, Other };
 
 // Gia tri ZLayer cua GD 2.2.
 namespace zlayer {
@@ -52,6 +55,8 @@ struct Target {
     float x = 0, y = 0;
     float scale = 1;
     float rotation = 0;
+    Kind kind = Kind::Block;
+    float width = 30, height = 30;   // da nhan scale
 };
 
 struct Options {
@@ -64,6 +69,7 @@ struct Options {
     bool effects = true;            // hat sang / diem nhan
     bool frame = true;
     bool optimize = true;
+    bool structure = true;          // loi toi + vien sang + vach sang
     int maxObjects = 1500;
     std::string prompt;
     uint32_t seed = 1;
@@ -77,6 +83,9 @@ struct Placement {
     Color color;
     float opacity;
     bool blending;
+    float scaleY = 0;   // 0 = bang scale (scale la truc X)
+
+    float sy() const { return scaleY > 0 ? scaleY : scale; }
 };
 
 struct Plan {

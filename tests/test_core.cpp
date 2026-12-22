@@ -57,7 +57,10 @@ int main() {
     CHECK(same(plan, makePlan(wall, o)));
     o.seed = 43;
     CHECK(!same(plan, makePlan(wall, o)));
-    CHECK(count(plan, Role::Overlay) == 200);
+    CHECK(count(plan, Role::Core) == 200);
+    // Tuong 40x5: chi canh ngoai co vien, hang tren co vach.
+    CHECK(count(plan, Role::Edge) == 40 + 40 + 5 + 5);
+    CHECK(count(plan, Role::Frame) == 80);
     CHECK(count(plan, Role::Background) > 0);
 
     // So kenh mau can dung phai nho.
@@ -68,25 +71,31 @@ int main() {
     std::printf("200 block, 55%%: %zu object, %zu kenh mau\n", plan.items.size(), channels.size());
 
     Options off = o;
-    off.glow = off.background = off.effects = off.frame = false;
+    off.glow = off.background = off.effects = off.frame = off.structure = false;
     CHECK(makePlan(wall, off).items.size() == 200);
 
     Options zero = o;
     zero.intensity = 0;
     zero.prompt = "nhieu";
+    zero.structure = false;
+    zero.frame = false;
     CHECK(makePlan(wall, zero).items.size() == 200);
 
     Options capped = o;
     capped.maxObjects = 250;
     auto c = makePlan(wall, capped);
-    CHECK(c.items.size() == 250 && c.trimmed > 0 && count(c, Role::Overlay) == 200);
+    CHECK(c.items.size() == 250 && c.trimmed > 0 && count(c, Role::Core) == 200);
 
     Options raw = o;
     raw.optimize = false;
     CHECK(makePlan(wall, raw).items.size() > makePlan(wall, o).items.size());
 
     std::vector<Target> stacked(5, Target{});
-    CHECK(count(makePlan(stacked, o), Role::Overlay) == 1);
+    CHECK(count(makePlan(stacked, o), Role::Core) == 1);
+
+    std::vector<Target> spike { { 0, 0, 1, 180, Kind::Spike, 30, 30 } };
+    auto sp = makePlan(spike, o);
+    CHECK(count(sp, Role::Edge) == 2 && count(sp, Role::Core) == 0);
     CHECK(makePlan({}, o).items.empty());
 
     Options mixed = o;

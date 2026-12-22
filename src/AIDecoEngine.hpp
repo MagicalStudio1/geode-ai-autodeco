@@ -25,6 +25,11 @@ namespace AIDecoEngine {
     // Xoa lan sinh deco nay (dung cho nut "Bo" khi xem truoc).
     void discard(EditorUI* editorUI, GeneratedDeco const& result);
 
+    // Deco do mod tao (NoTouch + kenh mau 800-999).
+    geode::Ref<cocos2d::CCArray> findDeco(LevelEditorLayer* layer);
+    // Xoa va ghi mot buoc Undo.
+    void removeDeco(EditorUI* editorUI, cocos2d::CCArray* objects);
+
     deco::Options optionsFromSettings();
     uint32_t randomSeed();
 }

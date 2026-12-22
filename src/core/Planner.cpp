@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <random>
 #include <set>
 #include <tuple>
@@ -35,6 +36,86 @@ Cell cellOf(float x, float y, float size) {
     return { static_cast<int>(std::floor(x / size)), static_cast<int>(std::floor(y / size)) };
 }
 
+// Object 211 la khoi mau dac 30x30, keo scale X/Y rieng de lam loi, vien va vach.
+constexpr int SOLID_ID = 211;
+
+struct Point { float x, y; };
+
+// Xoay theo chieu kim dong ho (giong cocos2d).
+Point rotate(float x, float y, float degrees) {
+    float r = degrees * 3.14159265f / 180.f;
+    return { x * std::cos(r) + y * std::sin(r), -x * std::sin(r) + y * std::cos(r) };
+}
+
+// Tra cuu nhanh: diem co nam trong block nao khac khong.
+class BlockGrid {
+    std::map<Cell, std::vector<Target const*>> m_cells;
+public:
+    explicit BlockGrid(std::vector<Target> const& targets) {
+        for (auto const& t : targets) {
+            if (t.kind == Kind::Block) m_cells[cellOf(t.x, t.y, 120.f)].push_back(&t);
+        }
+    }
+    bool covered(float x, float y, Target const& self) const {
+        auto c = cellOf(x, y, 120.f);
+        for (int i = -1; i <= 1; ++i) for (int j = -1; j <= 1; ++j) {
+            auto it = m_cells.find({ c.first + i, c.second + j });
+            if (it == m_cells.end()) continue;
+            for (auto const* t : it->second) {
+                if (t == &self) continue;
+                auto local = rotate(x - t->x, y - t->y, -t->rotation);
+                if (std::abs(local.x) <= t->width / 2 && std::abs(local.y) <= t->height / 2) return true;
+            }
+        }
+        return false;
+    }
+};
+
+// Loi toi, vien sang o canh lo ra ngoai, vach sang ben trong.
+void buildStructure(Plan& plan, Target const& t, BlockGrid const& grid,
+                    Color edge, Color light, bool bars) {
+    Color const core = lerp(edge, {0,0,0}, .86f);
+    float const w = t.width, h = t.height;
+
+    // (x, y) va goc la toa do cuc bo cua block goc.
+    auto rect = [&](Role role, float x, float y, float width, float height, float angle,
+                    int order, Color color) {
+        auto p = rotate(x, y, t.rotation);
+        plan.items.push_back({ role, SOLID_ID, t.x + p.x, t.y + p.y, width / CELL,
+            t.rotation + angle, zlayer::B1, order, color, 1.f, false, height / CELL });
+    };
+
+    if (t.kind == Kind::Spike) {
+        float const length = std::hypot(w / 2, h);
+        float const angle = std::atan2(h, w / 2) * 180.f / 3.14159265f;
+        rect(Role::Edge, -w / 4, 0, length, 2.f, -angle, 3, edge);
+        rect(Role::Edge, w / 4, 0, length, 2.f, angle, 3, edge);
+        if (bars) rect(Role::Frame, 0, -h / 4, w / 5, h / 5, 0, 4, light);
+        return;
+    }
+
+    rect(Role::Core, 0, 0, w, h, 0, 1, core);
+
+    float const thick = 2.f;
+    auto open = [&](float x, float y) {
+        auto p = rotate(x, y, t.rotation);
+        return !grid.covered(t.x + p.x, t.y + p.y, t);
+    };
+    bool const top = open(0, h / 2 + 2), bottom = open(0, -h / 2 - 2);
+    bool const left = open(-w / 2 - 2, 0), right = open(w / 2 + 2, 0);
+
+    if (top) rect(Role::Edge, 0, (h - thick) / 2, w, thick, 0, 3, edge);
+    if (bottom) rect(Role::Edge, 0, -(h - thick) / 2, w, thick, 0, 3, edge);
+    if (left) rect(Role::Edge, -(w - thick) / 2, 0, thick, h, 0, 3, edge);
+    if (right) rect(Role::Edge, (w - thick) / 2, 0, thick, h, 0, 3, edge);
+
+    // Vach ngang duoi canh tren: diem nhan cua be mat dung duoc.
+    if (bars && top) {
+        rect(Role::Frame, 0, h / 2 - h * .2f, w * .72f, h * .08f, 0, 4, light);
+        rect(Role::Frame, 0, h / 2 - h * .34f, w * .72f, h * .05f, 0, 4, edge);
+    }
+}
+
 } // namespace
 
 Plan makePlan(std::vector<Target> const& targets, Options const& options) {
@@ -63,6 +144,8 @@ Plan makePlan(std::vector<Target> const& targets, Options const& options) {
     std::set<std::tuple<int, int, int>> overlaid;   // x, y, goc xoay
     std::set<Cell> glowCells, accentCells, backCells;
 
+    BlockGrid const grid(targets);
+
     for (auto const& t : targets) {
         Style const& s = (mix && rng.chance(mixChance)) ? *mix : main;
         float const size = std::clamp(t.scale, 0.25f, 4.f);
@@ -80,15 +163,20 @@ Plan makePlan(std::vector<Target> const& targets, Options const& options) {
             plan.items.push_back({ role, id, x, y, scale, rot, layer, order, c, quantize(opacity), blend });
         };
 
-        // Lop phu nam dung tren block, moi vi tri chi mot lan.
+        // Moi vi tri chi dung mot lan.
         auto key = std::make_tuple((int)std::lround(t.x), (int)std::lround(t.y), (int)std::lround(t.rotation));
-        if (!options.optimize || overlaid.insert(key).second) {
-            add(Role::Overlay, s.overlayId, t.x, t.y, size, t.rotation, zlayer::B1, 2, base, 1.f, false);
-        }
+        bool const first = !options.optimize || overlaid.insert(key).second;
 
-        if (options.frame && rng.chance(k * .8f)) {
-            add(Role::Frame, s.frameId, t.x, t.y, sc * rng.range(.6f, .9f), t.rotation,
-                zlayer::B1, 3, second, .8f, false);
+        if (options.structure && t.kind != Kind::Other) {
+            if (first) buildStructure(plan, t, grid, base, lerp(spark, {255,255,255}, .5f), options.frame);
+        } else {
+            if (first) {
+                add(Role::Overlay, s.overlayId, t.x, t.y, size, t.rotation, zlayer::B1, 2, base, 1.f, false);
+            }
+            if (options.frame && rng.chance(k * .8f)) {
+                add(Role::Frame, s.frameId, t.x, t.y, sc * rng.range(.6f, .9f), t.rotation,
+                    zlayer::B1, 3, second, .8f, false);
+            }
         }
 
         if (options.glow && k > 0.f

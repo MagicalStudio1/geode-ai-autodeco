@@ -117,7 +117,15 @@ GeneratedDeco generate(LevelEditorLayer* layer, CCArray* targets, deco::Options 
     std::vector<deco::Target> input;
     for (auto* obj : CCArrayExt<GameObject*>(targets)) {
         auto pos = obj->getPosition();
-        input.push_back({ pos.x, pos.y, std::abs(obj->m_scaleX), obj->getRotation() });
+        float sx = std::abs(obj->m_scaleX), sy = std::abs(obj->m_scaleY);
+        auto size = obj->getContentSize();
+        auto kind = obj->m_objectType == GameObjectType::Solid ? deco::Kind::Block
+            : obj->m_objectType == GameObjectType::Hazard ? deco::Kind::Spike
+            : deco::Kind::Other;
+        float rotation = obj->getRotation() + (obj->m_isFlipY ? 180.f : 0.f);
+        // Hazard khong phai gai 1 o (cua cua, ho gai) thi khong ve canh tam giac.
+        if (kind == deco::Kind::Spike && std::abs(size.width - size.height) > 8.f) kind = deco::Kind::Other;
+        input.push_back({ pos.x, pos.y, sx, rotation, kind, size.width * sx, size.height * sy });
     }
 
     auto plan = deco::makePlan(input, options);
@@ -128,7 +136,7 @@ GeneratedDeco generate(LevelEditorLayer* layer, CCArray* targets, deco::Options 
         if (!obj) continue;
 
         obj->updateCustomScaleX(p.scale);
-        obj->updateCustomScaleY(p.scale);
+        obj->updateCustomScaleY(p.sy());
         obj->setRotation(p.rotation);
         obj->m_zLayer = static_cast<ZLayer>(p.zLayer);
         obj->m_zOrder = p.zOrder;
@@ -155,6 +163,33 @@ GeneratedDeco generate(LevelEditorLayer* layer, CCArray* targets, deco::Options 
     if (plan.trimmed > 0) result.summary += fmt::format(" | cat {}", plan.trimmed);
     if (channels.failed > 0) result.summary += " | het kenh mau";
     return result;
+}
+
+Ref<CCArray> findDeco(LevelEditorLayer* layer) {
+    Ref<CCArray> out = CCArray::create();
+    if (!layer) return out;
+    for (auto* obj : CCArrayExt<GameObject*>(layer->m_objects)) {
+        if (obj->m_isNoTouch && obj->m_baseColor
+            && obj->m_baseColor->m_colorID >= LAST_CHANNEL
+            && obj->m_baseColor->m_colorID <= FIRST_CHANNEL) {
+            out->addObject(obj);
+        }
+    }
+    return out;
+}
+
+void removeDeco(EditorUI* editorUI, CCArray* objects) {
+    if (!editorUI || !editorUI->m_editorLayer || !objects || objects->count() == 0) return;
+    auto* layer = editorUI->m_editorLayer;
+    editorUI->deselectAll();
+
+    auto* undo = UndoObject::createWithArray(objects, UndoCommand::DeleteMulti);
+    for (auto* obj : CCArrayExt<GameObject*>(objects)) layer->removeObject(obj, true);
+    if (undo && layer->m_undoObjects) {
+        layer->m_undoObjects->addObject(undo);
+        if (layer->m_redoObjects) layer->m_redoObjects->removeAllObjects();
+    }
+    editorUI->updateButtons();
 }
 
 void discard(EditorUI* editorUI, GeneratedDeco const& result) {
