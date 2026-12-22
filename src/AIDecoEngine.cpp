@@ -1,252 +1,179 @@
 #include "AIDecoEngine.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
+#include <map>
 #include <random>
-#include <sstream>
+#include <tuple>
+#include <unordered_set>
 
 using namespace geode::prelude;
 
 namespace {
 
-std::string toLower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return s;
-}
+// Chi cap phat kenh mau trong khoang nay de it dung cham kenh cua nguoi dung.
+constexpr int FIRST_CHANNEL = 999;
+constexpr int LAST_CHANNEL = 800;
 
-float randRange(std::mt19937& rng, float minVal, float maxVal) {
-    if (minVal >= maxVal) return minVal;
-    std::uniform_real_distribution<float> dist(minVal, maxVal);
-    return dist(rng);
-}
+// Mau cua GameObject khong duoc luu bang setColor(): phai gan kenh mau (color channel)
+// va khai bao mau / blending / opacity cua kenh trong level settings.
+class ChannelAllocator {
+    GJEffectManager* m_effects;
+    std::unordered_set<int> m_used;
+    std::map<std::tuple<int, int, int, float, bool>, int> m_cache;
+    int m_next = FIRST_CHANNEL;
 
-bool rollChance(std::mt19937& rng, float chance) {
-    std::uniform_real_distribution<float> dist(0.f, 1.f);
-    return dist(rng) <= chance;
-}
+public:
+    int failed = 0;
 
-// Parse Vietnamese/English imagination prompt keywords to creatively shift palette & mood
-struct PromptModifiers {
-    bool hasColorOverride = false;
-    ColorRGB colorOverride { 255, 255, 255 };
-    float scaleBoost = 1.0f;
-    float densityBoost = 1.0f;
-    float glowBoost = 1.0f;
-    std::string note;
-};
-
-PromptModifiers parsePrompt(const std::string& rawPrompt) {
-    PromptModifiers mod;
-    if (rawPrompt.empty()) return mod;
-
-    std::string p = toLower(rawPrompt);
-
-    auto contains = [&](std::initializer_list<const char*> words) {
-        for (auto w : words) {
-            if (p.find(w) != std::string::npos) return true;
+    explicit ChannelAllocator(LevelEditorLayer* layer)
+      : m_effects(layer->m_levelSettings->m_effectManager) {
+        for (auto* obj : CCArrayExt<GameObject*>(layer->m_objects)) {
+            if (obj->m_baseColor) m_used.insert(obj->m_baseColor->m_colorID);
+            if (obj->m_detailColor) m_used.insert(obj->m_detailColor->m_colorID);
         }
-        return false;
-    };
-
-    if (contains({"lua", "lửa", "fire", "lava", "do", "đỏ", "red"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 255, 70, 35 };
-        mod.note += "tone lua/do ";
-    } else if (contains({"bang", "băng", "ice", "xanh duong", "blue", "cyan", "ngoc", "ngọc"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 70, 235, 255 };
-        mod.note += "tone bang/cyan ";
-    } else if (contains({"vang", "vàng", "gold", "nang", "nắng", "sun", "yellow"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 255, 210, 65 };
-        mod.note += "tone vang/gold ";
-    } else if (contains({"tim", "tím", "purple", "galaxy", "violet"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 185, 95, 255 };
-        mod.note += "tone tim/galaxy ";
-    } else if (contains({"xanh la", "xanh lá", "green", "rung", "rừng", "cay", "cây", "la", "lá"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 85, 235, 115 };
-        mod.note += "tone rung/xanh la ";
-    } else if (contains({"hong", "hồng", "pink", "pastel"})) {
-        mod.hasColorOverride = true;
-        mod.colorOverride = { 255, 120, 205 };
-        mod.note += "tone hong/pastel ";
     }
 
-    if (contains({"sang", "sáng", "glow", "ruc", "rực", "phat sang", "phát sáng", "bright"})) {
-        mod.glowBoost = 1.45f;
-        mod.note += "+glow ";
+    int get(deco::Placement const& p) {
+        auto key = std::make_tuple((int)p.color.r, (int)p.color.g, (int)p.color.b, p.opacity, p.blending);
+        if (auto it = m_cache.find(key); it != m_cache.end()) return it->second;
+
+        ccColor3B color { p.color.r, p.color.g, p.color.b };
+
+        // Dung lai kenh giong het tu lan deco truoc.
+        for (int id = FIRST_CHANNEL; id >= LAST_CHANNEL; --id) {
+            if (!m_effects->colorExists(id)) continue;
+            auto* a = m_effects->getColorAction(id);
+            if (a && a->m_fromColor.r == color.r && a->m_fromColor.g == color.g
+                && a->m_fromColor.b == color.b && a->m_blending == p.blending
+                && std::abs(a->m_fromOpacity - p.opacity) < .01f) {
+                return m_cache[key] = id;
+            }
+        }
+
+        while (m_next >= LAST_CHANNEL && (m_used.contains(m_next) || m_effects->colorExists(m_next))) {
+            --m_next;
+        }
+        if (m_next < LAST_CHANNEL) {
+            ++failed;
+            return 0;
+        }
+        int id = m_next--;
+
+        auto* action = ColorAction::create(color, color, 0.f, 0.0, p.blending, 0, p.opacity, p.opacity);
+        action->m_colorID = id;
+        action->m_color = color;
+        action->m_currentOpacity = p.opacity;
+        m_effects->setColorAction(action, id);
+        return m_cache[key] = id;
     }
-    if (contains({"nhieu", "nhiều", "day", "dày", "dense", "phuc tap", "phức tạp"})) {
-        mod.densityBoost = 1.5f;
-        mod.note += "+mat do ";
-    } else if (contains({"nhe", "nhẹ", "toi gian", "tối giản", "minimal", "clean", "don gian", "đơn giản"})) {
-        mod.densityBoost = 0.65f;
-        mod.note += "+toi gian ";
-    }
-    if (contains({"to", "lon", "lớn", "big", "giant"})) {
-        mod.scaleBoost = 1.3f;
-        mod.note += "+kich thuoc ";
-    }
-
-    return mod;
-}
-
-GameObject* spawnRuleObject(
-    LevelEditorLayer* editorLayer,
-    GameObject* target,
-    const DecoPieceRule& rule,
-    const DecoGenerationOptions& options,
-    const PromptModifiers& promptMod,
-    std::mt19937& rng,
-    bool isGlowLayer
-) {
-    if (!editorLayer || !target) return nullptr;
-
-    float spreadMul = 0.5f + options.creativity * 1.1f;
-    float ox = randRange(rng, -rule.spreadX * spreadMul, rule.spreadX * spreadMul);
-    float oy = randRange(rng, -rule.spreadY * spreadMul, rule.spreadY * spreadMul);
-
-    auto targetPos = target->getPosition();
-    auto pos = ccp(targetPos.x + ox, targetPos.y + oy);
-
-    auto* obj = editorLayer->createObject(rule.objectID, pos, true);
-    if (!obj) return nullptr;
-
-    float targetScale = std::max(0.25f, target->getScale());
-    float s = randRange(rng, rule.minScale, rule.maxScale) * targetScale * promptMod.scaleBoost;
-    if (isGlowLayer) {
-        s *= (0.85f + 0.3f * promptMod.glowBoost);
-    }
-    obj->setScale(s);
-
-    float rot = rule.baseRotOffset;
-    if (rule.alignToAngle) {
-        rot += target->getRotation();
-    }
-    rot += randRange(rng, -rule.rotJitter * options.creativity, rule.rotJitter * options.creativity);
-    obj->setRotation(rot);
-
-    // Layering relative to target object
-    obj->m_zLayer = static_cast<ZLayer>(std::clamp(rule.zLayer, -3, 9));
-    obj->m_zOrder = target->m_zOrder + rule.zOrderOffset;
-
-    // Color & opacity
-    ColorRGB c = promptMod.hasColorOverride ? promptMod.colorOverride : rule.tint;
-    obj->setColor({ c.r, c.g, c.b });
-    float op = std::clamp(rule.opacity * (isGlowLayer ? promptMod.glowBoost : 1.0f), 0.1f, 1.0f);
-    obj->setOpacity(static_cast<GLubyte>(op * 255.f));
-
-    if (rule.useBlending && obj->m_baseColor) {
-        obj->m_baseColor->m_defaultColorID = 1004; // fallback additive-like slot
-    }
-
-    return obj;
-}
+};
 
 } // namespace
 
 namespace AIDecoEngine {
 
-GeneratedDecoResult decorateObject(
-    LevelEditorLayer* editorLayer,
-    GameObject* target,
-    const DecoStylePreset& preset,
-    const DecoGenerationOptions& options,
-    std::mt19937& rng,
-    CCArray* outCreated
-) {
-    GeneratedDecoResult res;
-    if (!editorLayer || !target) return res;
-
-    auto promptMod = parsePrompt(options.prompt);
-    float densityFactor = (std::clamp(options.density, 1, 10) / 5.0f) * promptMod.densityBoost;
-
-    auto emitGroup = [&](const std::vector<DecoPieceRule>& rules, int baseRepeats, bool isGlow) {
-        int repeats = std::max(1, static_cast<int>(std::round(baseRepeats * densityFactor)));
-        for (int r = 0; r < repeats; ++r) {
-            for (auto const& rule : rules) {
-                if (!rollChance(rng, std::clamp(rule.spawnChance * (0.7f + 0.3f * options.creativity), 0.1f, 1.0f))) {
-                    continue;
-                }
-                if (auto* created = spawnRuleObject(editorLayer, target, rule, options, promptMod, rng, isGlow)) {
-                    if (outCreated) outCreated->addObject(created);
-                    res.createdCount++;
-                }
-            }
-        }
-    };
-
-    // Always place base overlays (1x pass for clean structure)
-    for (auto const& rule : preset.baseOverlays) {
-        if (rollChance(rng, rule.spawnChance)) {
-            if (auto* created = spawnRuleObject(editorLayer, target, rule, options, promptMod, rng, false)) {
-                if (outCreated) outCreated->addObject(created);
-                res.createdCount++;
-            }
-        }
-    }
-
-    if (options.includeGlow) {
-        emitGroup(preset.glowLayers, 1, true);
-    }
-    if (options.includeFrameDetails) {
-        emitGroup(preset.frameDetails, 1, false);
-    }
-    if (options.includeParticles) {
-        emitGroup(preset.accentParticles, 2, false);
-    }
-
-    return res;
+uint32_t randomSeed() {
+    std::random_device rd;
+    return rd() % 1000000000u + 1u;
 }
 
-GeneratedDecoResult decorateSelectedObjects(
-    EditorUI* editorUI,
-    const DecoGenerationOptions& options
-) {
-    GeneratedDecoResult total;
-    if (!editorUI || !editorUI->m_editorLayer) {
-        total.summary = "Khong tim thay EditorLayer.";
-        return total;
+deco::Options optionsFromSettings() {
+    auto* mod = Mod::get();
+    deco::Options o;
+    o.styleId = mod->getSettingValue<std::string>("default-style");
+    o.intensity = static_cast<int>(mod->getSettingValue<int64_t>("intensity"));
+    o.maxObjects = static_cast<int>(mod->getSettingValue<int64_t>("max-objects"));
+    o.seed = randomSeed();
+    return o;
+}
+
+Ref<CCArray> collectTargets(EditorUI* editorUI) {
+    Ref<CCArray> out = CCArray::create();
+    if (!editorUI) return out;
+    auto* selected = editorUI->getSelectedObjects();
+    if (!selected) return out;
+
+    for (auto* obj : CCArrayExt<GameObject*>(selected)) {
+        if (!obj || obj->m_isTrigger || obj->m_isNoTouch) continue;
+        auto type = obj->m_objectType;
+        if (type == GameObjectType::Solid || type == GameObjectType::Slope
+            || type == GameObjectType::Hazard || type == GameObjectType::Decoration) {
+            out->addObject(obj);
+        }
+    }
+    return out;
+}
+
+GeneratedDeco generate(LevelEditorLayer* layer, CCArray* targets, deco::Options const& options) {
+    GeneratedDeco result;
+    result.objects = CCArray::create();
+
+    if (!layer || !targets || targets->count() == 0) {
+        result.summary = "Hay chon it nhat 1 block truoc khi Auto Deco!";
+        return result;
     }
 
-    auto* targets = editorUI->getSelectedObjects();
-    if (!targets || targets->count() == 0) {
-        total.summary = "Hay chon it nhat 1 object truoc khi Auto Deco!";
-        return total;
-    }
-
-    std::random_device rd;
-    uint32_t seed = (options.seed == 0) ? rd() : options.seed;
-    total.usedSeed = seed;
-    std::mt19937 rng(seed);
-
-    auto const& preset = DecoStyles::getById(options.styleId);
-    auto* createdAll = CCArray::create();
-
+    std::vector<deco::Target> input;
     for (auto* obj : CCArrayExt<GameObject*>(targets)) {
-        auto r = decorateObject(editorUI->m_editorLayer, obj, preset, options, rng, createdAll);
-        total.createdCount += r.createdCount;
+        auto pos = obj->getPosition();
+        input.push_back({ pos.x, pos.y, std::abs(obj->m_scaleX), obj->getRotation() });
     }
 
-    // Register undo action so user can cleanly press Ctrl+Z
-    if (createdAll->count() > 0 && editorUI->m_editorLayer->m_undoObjects) {
-        auto* undoObj = UndoObject::createWithArray(createdAll, UndoCommand::Paste);
-        if (undoObj) {
-            editorUI->m_editorLayer->m_undoObjects->addObject(undoObj);
+    auto plan = deco::makePlan(input, options);
+    ChannelAllocator channels(layer);
+
+    for (auto const& p : plan.items) {
+        auto* obj = layer->createObject(p.objectId, ccp(p.x, p.y), true);
+        if (!obj) continue;
+
+        obj->updateCustomScaleX(p.scale);
+        obj->updateCustomScaleY(p.scale);
+        obj->setRotation(p.rotation);
+        obj->m_zLayer = static_cast<ZLayer>(p.zLayer);
+        obj->m_zOrder = p.zOrder;
+        obj->m_isNoTouch = true;   // khong anh huong loi choi
+
+        if (int id = channels.get(p)) {
+            if (obj->m_baseColor) obj->m_baseColor->m_colorID = id;
+            if (obj->m_detailColor) obj->m_detailColor->m_colorID = id;
+        }
+        result.objects->addObject(obj);
+    }
+
+    result.count = result.objects->count();
+    if (result.count > 0) {
+        layer->updateObjectColors(result.objects);
+        result.undo = UndoObject::createWithArray(result.objects, UndoCommand::Paste);
+        if (result.undo && layer->m_undoObjects) {
+            layer->m_undoObjects->addObject(result.undo);
+            if (layer->m_redoObjects) layer->m_redoObjects->removeAllObjects();
         }
     }
 
-    std::ostringstream oss;
-    oss << "Da tao " << total.createdCount << " deco (" << preset.displayName
-        << ") | Seed: " << seed;
-    total.summary = oss.str();
+    result.summary = fmt::format("{} deco ({}) | Seed {}", result.count, plan.styleName, options.seed);
+    if (plan.trimmed > 0) result.summary += fmt::format(" | cat {}", plan.trimmed);
+    if (channels.failed > 0) result.summary += " | het kenh mau";
+    return result;
+}
 
-    return total;
+void discard(EditorUI* editorUI, GeneratedDeco const& result) {
+    if (!editorUI || !editorUI->m_editorLayer || !result.objects) return;
+    auto* layer = editorUI->m_editorLayer;
+
+    editorUI->deselectAll();
+
+    // Nguoi dung co the da xoa hoac Undo mot phan: chi xoa nhung gi con trong level.
+    std::unordered_set<GameObject*> alive;
+    for (auto* obj : CCArrayExt<GameObject*>(layer->m_objects)) alive.insert(obj);
+    for (auto* obj : CCArrayExt<GameObject*>(result.objects.data())) {
+        if (alive.contains(obj)) layer->removeObject(obj, true);
+    }
+
+    if (result.undo && layer->m_undoObjects) {
+        layer->m_undoObjects->removeObject(result.undo);
+    }
+    editorUI->updateButtons();
 }
 
 } // namespace AIDecoEngine

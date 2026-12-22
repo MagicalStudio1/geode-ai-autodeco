@@ -12,6 +12,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Test core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined tests/test_core.cpp src/core/*.cpp -o test_core && ./test_core
+
   build:
     name: Build (${{ matrix.target }})
     timeout-minutes: 10

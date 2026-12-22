@@ -1,11 +1,15 @@
 #include "DecoPopup.hpp"
-#include "DecoStyles.hpp"
 #include "AIDecoEngine.hpp"
+#include "PreviewBar.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 using namespace geode::prelude;
+
+namespace {
+    enum Option { Glow, Background, Effects, Frame, Optimize, AutoSelect };
+}
 
 DecoPopup* DecoPopup::create(EditorUI* editorUI) {
     auto ret = new DecoPopup();
@@ -18,179 +22,187 @@ DecoPopup* DecoPopup::create(EditorUI* editorUI) {
 }
 
 bool DecoPopup::init(EditorUI* editorUI) {
-    if (!Popup::init(410.f, 270.f)) return false;
+    if (!Popup::init(440.f, 300.f)) return false;
 
     m_editorUI = editorUI;
-    this->setTitle("AI Auto Deco - Tri Tuong Tuong");
+    this->setTitle("AI Auto Deco");
 
-    auto defaultStyle = Mod::get()->getSettingValue<std::string>("default-style");
-    m_styleIndex = DecoStyles::getIndexById(defaultStyle);
-    m_density = std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density")), 1, 10);
+    auto* mod = Mod::get();
+    m_options = AIDecoEngine::optionsFromSettings();
+    m_options.glow = mod->getSavedValue<bool>("glow", true);
+    m_options.background = mod->getSavedValue<bool>("background", true);
+    m_options.effects = mod->getSavedValue<bool>("effects", true);
+    m_options.frame = mod->getSavedValue<bool>("frame", true);
+    m_options.optimize = mod->getSavedValue<bool>("optimize", true);
+    m_options.mixPercent = std::clamp<int>(mod->getSavedValue<int64_t>("mix-percent", 30), 10, 50);
+    m_styleIndex = deco::styleIndex(m_options.styleId);
 
-    auto winSize = m_mainLayer->getContentSize();
-    float cx = winSize.width / 2.f;
+    float const cx = m_mainLayer->getContentSize().width / 2.f;
 
-    // Style selector row
-    auto styleMenu = CCMenu::create();
-    styleMenu->setPosition({ cx, winSize.height - 62.f });
-    m_mainLayer->addChild(styleMenu);
-
-    auto prevBtn = CCMenuItemSpriteExtra::create(
-        CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png"),
-        this, menu_selector(DecoPopup::onPrevStyle)
-    );
-    prevBtn->setPosition({ -130.f, 0.f });
-    styleMenu->addChild(prevBtn);
-
-    auto nextBtn = CCMenuItemSpriteExtra::create(
-        CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png"),
-        this, menu_selector(DecoPopup::onNextStyle)
-    );
-    nextBtn->setPosition({ 130.f, 0.f });
-    styleMenu->addChild(nextBtn);
-
-    m_styleNameLabel = CCLabelBMFont::create("", "goldFont.fnt");
-    m_styleNameLabel->setScale(0.7f);
-    m_styleNameLabel->setPosition({ cx, winSize.height - 60.f });
-    m_mainLayer->addChild(m_styleNameLabel);
-
-    m_styleDescLabel = CCLabelBMFont::create("", "bigFont.fnt");
-    m_styleDescLabel->setScale(0.28f);
-    m_styleDescLabel->setPosition({ cx, winSize.height - 82.f });
-    m_mainLayer->addChild(m_styleDescLabel);
-
-    // Imagination prompt input
-    auto promptTitle = CCLabelBMFont::create("Y tuong AI (VD: bang phat sang, lua day, gold minimal):", "bigFont.fnt");
-    promptTitle->setScale(0.28f);
-    promptTitle->setPosition({ cx, winSize.height - 106.f });
-    m_mainLayer->addChild(promptTitle);
-
-    m_promptInput = TextInput::create(310.f, "Nhap y tuong trang tri...");
-    m_promptInput->setPosition({ cx, winSize.height - 128.f });
-    m_mainLayer->addChild(m_promptInput);
-
-    // Density slider
-    m_densityLabel = CCLabelBMFont::create(
-        fmt::format("Mat do: {}/10", m_density).c_str(),
-        "bigFont.fnt"
-    );
-    m_densityLabel->setScale(0.32f);
-    m_densityLabel->setPosition({ cx, winSize.height - 154.f });
-    m_mainLayer->addChild(m_densityLabel);
-
-    auto slider = Slider::create(this, menu_selector(DecoPopup::onDensityChanged), 0.7f);
-    slider->setValue((m_density - 1) / 9.f);
-    slider->setPosition({ cx, winSize.height - 170.f });
-    m_mainLayer->addChild(slider);
-
-    // Toggles row
-    auto toggleMenu = CCMenu::create();
-    toggleMenu->setPosition({ cx, winSize.height - 196.f });
-    m_mainLayer->addChild(toggleMenu);
-
-    auto makeToggle = [&](const char* label, bool initial, SEL_MenuHandler sel, float x) {
-        auto tog = CCMenuItemToggler::createWithStandardSprites(this, sel, 0.55f);
-        tog->toggle(initial);
-        tog->setPosition({ x, 0.f });
-        toggleMenu->addChild(tog);
-
-        auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
-        lbl->setScale(0.26f);
-        lbl->setAnchorPoint({ 0.f, 0.5f });
-        lbl->setPosition({ x + 16.f, 0.f });
-        toggleMenu->addChild(lbl);
+    auto label = [&](char const* text, float scale, float x, float y, char const* font = "bigFont.fnt") {
+        auto* l = CCLabelBMFont::create(text, font);
+        l->setScale(scale);
+        l->setPosition({ x, y });
+        m_mainLayer->addChild(l);
+        return l;
     };
 
-    makeToggle("Glow", m_includeGlow, menu_selector(DecoPopup::onToggleGlow), -168.f);
-    makeToggle("Hat sang", m_includeParticles, menu_selector(DecoPopup::onToggleParticles), -82.f);
-    makeToggle("Chi tiet vien", m_includeFrame, menu_selector(DecoPopup::onToggleFrame), 5.f);
+    auto* menu = CCMenu::create();
+    menu->setPosition({ 0.f, 0.f });
+    m_mainLayer->addChild(menu);
 
-    bool autoSelect = Mod::get()->getSettingValue<bool>("auto-deco-on-select");
-    makeToggle("Auto khi chon", autoSelect, menu_selector(DecoPopup::onToggleAutoSelect), 105.f);
+    auto arrow = [&](char const* frame, float x, float y, float scale, int delta, SEL_MenuHandler sel) {
+        auto* spr = CCSprite::createWithSpriteFrameName(frame);
+        spr->setScale(scale);
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, sel);
+        btn->setPosition({ x, y });
+        btn->setTag(delta);
+        menu->addChild(btn);
+    };
 
-    // Generate button
-    auto actionMenu = CCMenu::create();
-    actionMenu->setPosition({ cx, 42.f });
-    m_mainLayer->addChild(actionMenu);
+    auto button = [&](char const* text, char const* bg, float x, float y, float scale, SEL_MenuHandler sel) {
+        auto* spr = ButtonSprite::create(text, "goldFont.fnt", bg, .8f);
+        spr->setScale(scale);
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, sel);
+        btn->setPosition({ x, y });
+        menu->addChild(btn);
+    };
 
-    auto genSpr = ButtonSprite::create("Tu Dong Deco", "goldFont.fnt", "GJ_button_01.png", 0.85f);
-    genSpr->setScale(0.85f);
-    auto genBtn = CCMenuItemSpriteExtra::create(genSpr, this, menu_selector(DecoPopup::onGenerate));
-    actionMenu->addChild(genBtn);
+    // Phong cach chinh
+    arrow("edit_leftBtn_001.png", cx - 140.f, 250.f, 1.f, -1, menu_selector(DecoPopup::onStyle));
+    arrow("edit_rightBtn_001.png", cx + 140.f, 250.f, 1.f, 1, menu_selector(DecoPopup::onStyle));
+    m_styleNameLabel = label("", .7f, cx, 254.f, "goldFont.fnt");
+    m_styleDescLabel = label("", .28f, cx, 236.f);
 
-    // Status label
-    m_statusLabel = CCLabelBMFont::create("Chon object trong editor roi nhan Tu Dong Deco.", "bigFont.fnt");
-    m_statusLabel->setScale(0.26f);
-    m_statusLabel->setPosition({ cx, 16.f });
-    m_mainLayer->addChild(m_statusLabel);
+    // Tron phong cach
+    arrow("edit_leftBtn_001.png", cx - 160.f, 212.f, .65f, -1, menu_selector(DecoPopup::onMix));
+    arrow("edit_rightBtn_001.png", cx + 80.f, 212.f, .65f, 1, menu_selector(DecoPopup::onMix));
+    m_mixLabel = label("", .35f, cx - 40.f, 212.f);
+    button("Ti le", "GJ_button_04.png", cx + 140.f, 212.f, .55f, menu_selector(DecoPopup::onMixPercent));
 
-    this->refreshStyleUI();
+    m_promptInput = TextInput::create(330.f, "Y tuong, VD: ocean xanh lam, glow nhe");
+    m_promptInput->setPosition({ cx, 182.f });
+    m_mainLayer->addChild(m_promptInput);
+
+    // Muc do chi tiet
+    m_intensityLabel = label("", .32f, cx, 158.f);
+    auto* slider = Slider::create(this, menu_selector(DecoPopup::onIntensity), .7f);
+    slider->setValue(m_options.intensity / 100.f);
+    slider->setPosition({ cx, 140.f });
+    m_mainLayer->addChild(slider);
+
+    auto toggle = [&](char const* text, int tag, bool initial, float x, float y) {
+        auto* tog = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(DecoPopup::onOption), .55f);
+        tog->toggle(initial);
+        tog->setPosition({ x, y });
+        tog->setTag(tag);
+        menu->addChild(tog);
+        auto* l = label(text, .3f, x + 16.f, y);
+        l->setAnchorPoint({ 0.f, .5f });
+    };
+
+    toggle("Glow", Glow, m_options.glow, cx - 165.f, 114.f);
+    toggle("Background", Background, m_options.background, cx - 40.f, 114.f);
+    toggle("Hieu ung", Effects, m_options.effects, cx + 85.f, 114.f);
+    toggle("Vien", Frame, m_options.frame, cx - 165.f, 90.f);
+    toggle("Toi uu", Optimize, m_options.optimize, cx - 40.f, 90.f);
+    toggle("Auto khi chon", AutoSelect, mod->getSettingValue<bool>("auto-deco-on-select"), cx + 85.f, 90.f);
+
+    label("Seed (trong = ngau nhien)", .3f, cx - 85.f, 62.f);
+    m_seedInput = TextInput::create(140.f, "Seed");
+    m_seedInput->setCommonFilter(CommonFilter::Uint);
+    m_seedInput->setMaxCharCount(9);
+    m_seedInput->setPosition({ cx + 75.f, 62.f });
+    m_mainLayer->addChild(m_seedInput);
+
+    button("Xem truoc", "GJ_button_01.png", cx - 80.f, 26.f, .8f, menu_selector(DecoPopup::onPreview));
+    button("Ngau nhien", "GJ_button_02.png", cx + 80.f, 26.f, .8f, menu_selector(DecoPopup::onRandom));
+
+    this->refresh();
     return true;
 }
 
-void DecoPopup::refreshStyleUI() {
-    auto const& all = DecoStyles::getAll();
-    if (all.empty()) return;
-    auto const& preset = all[m_styleIndex % all.size()];
-    m_styleNameLabel->setString(preset.displayName.c_str());
-    m_styleDescLabel->setString(preset.description.c_str());
+void DecoPopup::refresh() {
+    auto const& all = deco::styles();
+    m_styleNameLabel->setString(all[m_styleIndex].name.c_str());
+    m_styleDescLabel->setString(all[m_styleIndex].description.c_str());
+    m_mixLabel->setString(m_mixIndex < 0
+        ? "Tron voi: khong"
+        : fmt::format("Tron: {} {}%", all[m_mixIndex].name, m_options.mixPercent).c_str());
+    m_intensityLabel->setString(fmt::format("Muc do chi tiet: {}%", m_options.intensity).c_str());
 }
 
-void DecoPopup::onPrevStyle(CCObject*) {
-    auto const& all = DecoStyles::getAll();
-    m_styleIndex = (m_styleIndex - 1 + static_cast<int>(all.size())) % static_cast<int>(all.size());
-    this->refreshStyleUI();
+void DecoPopup::onStyle(CCObject* sender) {
+    int n = static_cast<int>(deco::styles().size());
+    m_styleIndex = (m_styleIndex + static_cast<CCNode*>(sender)->getTag() + n) % n;
+    this->refresh();
 }
 
-void DecoPopup::onNextStyle(CCObject*) {
-    auto const& all = DecoStyles::getAll();
-    m_styleIndex = (m_styleIndex + 1) % static_cast<int>(all.size());
-    this->refreshStyleUI();
+void DecoPopup::onMix(CCObject* sender) {
+    int n = static_cast<int>(deco::styles().size()) + 1;   // them muc "khong"
+    m_mixIndex = (m_mixIndex + 1 + static_cast<CCNode*>(sender)->getTag() + n) % n - 1;
+    this->refresh();
 }
 
-void DecoPopup::onDensityChanged(CCObject* sender) {
-    if (auto* slider = static_cast<SliderThumb*>(sender)) {
-        m_density = std::clamp(1 + static_cast<int>(std::round(slider->getValue() * 9.f)), 1, 10);
-        m_densityLabel->setString(fmt::format("Mat do: {}/10", m_density).c_str());
+void DecoPopup::onMixPercent(CCObject*) {
+    m_options.mixPercent = m_options.mixPercent >= 50 ? 10 : m_options.mixPercent + 10;
+    Mod::get()->setSavedValue<int64_t>("mix-percent", m_options.mixPercent);
+    this->refresh();
+}
+
+void DecoPopup::onIntensity(CCObject* sender) {
+    float v = static_cast<SliderThumb*>(sender)->getValue();
+    m_options.intensity = std::clamp(static_cast<int>(std::round(v * 100.f)), 0, 100);
+    Mod::get()->setSettingValue<int64_t>("intensity", m_options.intensity);
+    this->refresh();
+}
+
+void DecoPopup::onOption(CCObject* sender) {
+    auto* tog = static_cast<CCMenuItemToggler*>(sender);
+    bool on = !tog->isToggled();    // isToggled() con la trang thai cu trong callback
+    auto* mod = Mod::get();
+    switch (tog->getTag()) {
+        case Glow: mod->setSavedValue("glow", m_options.glow = on); break;
+        case Background: mod->setSavedValue("background", m_options.background = on); break;
+        case Effects: mod->setSavedValue("effects", m_options.effects = on); break;
+        case Frame: mod->setSavedValue("frame", m_options.frame = on); break;
+        case Optimize: mod->setSavedValue("optimize", m_options.optimize = on); break;
+        case AutoSelect: mod->setSettingValue<bool>("auto-deco-on-select", on); break;
     }
 }
 
-void DecoPopup::onToggleGlow(CCObject* sender) {
-    m_includeGlow = !static_cast<CCMenuItemToggler*>(sender)->isToggled();
-}
+void DecoPopup::start(bool randomStyle) {
+    auto targets = AIDecoEngine::collectTargets(m_editorUI);
+    if (targets->count() == 0) {
+        Notification::create("Hay chon it nhat 1 block truoc!", NotificationIcon::Warning)->show();
+        return;
+    }
 
-void DecoPopup::onToggleParticles(CCObject* sender) {
-    m_includeParticles = !static_cast<CCMenuItemToggler*>(sender)->isToggled();
-}
+    auto const& all = deco::styles();
+    auto options = m_options;
+    options.seed = AIDecoEngine::randomSeed();
+    if (auto parsed = numFromString<uint32_t>(std::string(m_seedInput->getString()))) {
+        if (!randomStyle) options.seed = parsed.unwrap();
+    }
 
-void DecoPopup::onToggleFrame(CCObject* sender) {
-    m_includeFrame = !static_cast<CCMenuItemToggler*>(sender)->isToggled();
-}
-
-void DecoPopup::onToggleAutoSelect(CCObject* sender) {
-    bool enabled = !static_cast<CCMenuItemToggler*>(sender)->isToggled();
-    Mod::get()->setSettingValue<bool>("auto-deco-on-select", enabled);
-}
-
-void DecoPopup::onGenerate(CCObject*) {
-    auto const& all = DecoStyles::getAll();
-    if (all.empty()) return;
-    auto const& preset = all[m_styleIndex % all.size()];
-    DecoGenerationOptions opts;
-    opts.styleId = preset.id;
-    opts.prompt = m_promptInput ? m_promptInput->getString() : "";
-    opts.density = m_density;
-    opts.creativity = m_creativity;
-    opts.includeGlow = m_includeGlow;
-    opts.includeParticles = m_includeParticles;
-    opts.includeFrameDetails = m_includeFrame;
-
-    auto result = AIDecoEngine::decorateSelectedObjects(m_editorUI, opts);
-    m_statusLabel->setString(result.summary.c_str());
-
-    if (result.createdCount > 0) {
-        Notification::create(result.summary, NotificationIcon::Success)->show();
+    if (randomStyle) {
+        options.styleId = all[options.seed % all.size()].id;
     } else {
-        Notification::create(result.summary, NotificationIcon::Warning)->show();
+        options.styleId = all[m_styleIndex].id;
+        options.mixStyleId = m_mixIndex < 0 ? "" : all[m_mixIndex].id;
+        options.prompt = std::string(m_promptInput->getString());
     }
+
+    // Giu editorUI truoc khi dong popup.
+    auto* editorUI = m_editorUI;
+    this->onClose(nullptr);
+    PreviewBar::open(editorUI, targets, options);
+}
+
+void DecoPopup::onPreview(CCObject*) {
+    this->start(false);
+}
+
+void DecoPopup::onRandom(CCObject*) {
+    this->start(true);
 }

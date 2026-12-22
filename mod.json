@@ -7,51 +7,57 @@
     },
     "id": "custom.ai-auto-deco",
     "name": "AI Auto Deco",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "Antigravity",
-    "description": "Tu dong trang tri (Auto Deco) khi chon object bang tri tuong tuong AI voi nhieu phong cach da dang.",
+    "description": "Tu dong trang tri block trong Editor theo 20 phong cach, co xem truoc va Undo (chay offline).",
     "settings": {
         "auto-deco-on-select": {
             "name": "Tu dong Deco khi chon object",
-            "description": "Khi bat, mod se tu dong sinh decoration ngay khi ban chon 1 object trong Editor.",
+            "description": "Deco ngay khi chon 1 object (khong qua xem truoc, dung Ctrl+Z de hoan tac).",
             "type": "bool",
             "default": false
         },
         "default-style": {
             "name": "Phong cach mac dinh",
-            "description": "Phong cach trang tri mac dinh khi mo popup AI Deco.",
             "type": "string",
-            "default": "neon",
+            "default": "ocean",
             "one-of": [
-                "neon",
-                "nature",
-                "tech",
-                "modern",
+                "ocean",
+                "sakura",
+                "retro",
+                "cyberpunk",
                 "hell",
                 "space",
-                "retro",
-                "glow"
+                "nature",
+                "ice",
+                "minimalist",
+                "extreme-glow",
+                "ancient",
+                "technology",
+                "heaven",
+                "volcano",
+                "abstract",
+                "industrial",
+                "vaporwave",
+                "deep-ocean",
+                "fantasy",
+                "monochrome"
             ]
         },
-        "imagination-density": {
-            "name": "Mat do chi tiet (1-10)",
-            "description": "Muc do phong phu cua decoration duoc sinh ra.",
+        "intensity": {
+            "name": "Muc do chi tiet (%)",
             "type": "int",
-            "default": 5,
-            "min": 1,
-            "max": 10
+            "default": 55,
+            "min": 0,
+            "max": 100
         },
-        "ai-api-endpoint": {
-            "name": "AI API Endpoint (Tuy chon)",
-            "description": "De trong neu dung che do AI Procedural offline. Ho tro endpoint tuong thich OpenAI/Gemini.",
-            "type": "string",
-            "default": ""
-        },
-        "ai-api-key": {
-            "name": "AI API Key (Tuy chon)",
-            "description": "API Key de kich hoat che do tri tuong tuong bang LLM thuc te.",
-            "type": "string",
-            "default": ""
+        "max-objects": {
+            "name": "So object toi da moi lan",
+            "description": "Gioi han de level khong bi lag.",
+            "type": "int",
+            "default": 1500,
+            "min": 100,
+            "max": 10000
         }
     }
 }

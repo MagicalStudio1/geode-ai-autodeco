@@ -3,34 +3,33 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
+#include "core/Deco.hpp"
 
 class DecoPopup : public geode::Popup {
 protected:
     EditorUI* m_editorUI = nullptr;
+    deco::Options m_options;
     int m_styleIndex = 0;
-    int m_density = 5;
-    float m_creativity = 0.6f;
-    bool m_includeGlow = true;
-    bool m_includeParticles = true;
-    bool m_includeFrame = true;
+    int m_mixIndex = -1;    // -1 = khong tron
 
     cocos2d::CCLabelBMFont* m_styleNameLabel = nullptr;
     cocos2d::CCLabelBMFont* m_styleDescLabel = nullptr;
-    cocos2d::CCLabelBMFont* m_densityLabel = nullptr;
-    cocos2d::CCLabelBMFont* m_statusLabel = nullptr;
+    cocos2d::CCLabelBMFont* m_mixLabel = nullptr;
+    cocos2d::CCLabelBMFont* m_intensityLabel = nullptr;
     geode::TextInput* m_promptInput = nullptr;
+    geode::TextInput* m_seedInput = nullptr;
 
     bool init(EditorUI* editorUI);
-    void refreshStyleUI();
+    void refresh();
+    void start(bool randomStyle);
 
-    void onPrevStyle(cocos2d::CCObject*);
-    void onNextStyle(cocos2d::CCObject*);
-    void onDensityChanged(cocos2d::CCObject* sender);
-    void onToggleGlow(cocos2d::CCObject* sender);
-    void onToggleParticles(cocos2d::CCObject* sender);
-    void onToggleFrame(cocos2d::CCObject* sender);
-    void onToggleAutoSelect(cocos2d::CCObject* sender);
-    void onGenerate(cocos2d::CCObject*);
+    void onStyle(cocos2d::CCObject* sender);
+    void onMix(cocos2d::CCObject* sender);
+    void onMixPercent(cocos2d::CCObject*);
+    void onIntensity(cocos2d::CCObject* sender);
+    void onOption(cocos2d::CCObject* sender);
+    void onPreview(cocos2d::CCObject*);
+    void onRandom(cocos2d::CCObject*);
 
 public:
     static DecoPopup* create(EditorUI* editorUI);
