@@ -2,6 +2,9 @@
 #include "DecoStyles.hpp"
 #include "AIDecoEngine.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 using namespace geode::prelude;
 
 DecoPopup* DecoPopup::create(EditorUI* editorUI) {
