@@ -6,6 +6,9 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 project(AIAutoDeco VERSION 1.0.0)
 
+# Workaround for older bundled fmt consteval errors on newer Clang/NDK toolchains
+add_compile_definitions(FMT_CONSTEVAL=)
+
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
     src/DecoStyles.cpp
