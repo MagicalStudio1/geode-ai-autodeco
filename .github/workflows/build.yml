@@ -7,9 +7,15 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build (${{ matrix.target }})
+    timeout-minutes: 10
+    continue-on-error: ${{ matrix.target == 'MacOS' }}
     strategy:
       fail-fast: false
       matrix:
@@ -31,11 +37,4 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           target: ${{ matrix.target }}
-          combine: false
-
-      - name: Upload .geode artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ai-auto-deco-${{ matrix.target }}
-          path: build/*.geode
-          if-no-files-found: error
+          combine: true

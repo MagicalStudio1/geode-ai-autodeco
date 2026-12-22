@@ -9,21 +9,23 @@ using namespace geode::prelude;
 
 DecoPopup* DecoPopup::create(EditorUI* editorUI) {
     auto ret = new DecoPopup();
-    if (ret && ret->initAnchored(380.f, 270.f, editorUI)) {
+    if (ret->init(editorUI)) {
         ret->autorelease();
         return ret;
     }
-    CC_SAFE_DELETE(ret);
+    delete ret;
     return nullptr;
 }
 
-bool DecoPopup::setup(EditorUI* editorUI) {
+bool DecoPopup::init(EditorUI* editorUI) {
+    if (!Popup::init(410.f, 270.f)) return false;
+
     m_editorUI = editorUI;
     this->setTitle("AI Auto Deco - Tri Tuong Tuong");
 
     auto defaultStyle = Mod::get()->getSettingValue<std::string>("default-style");
     m_styleIndex = DecoStyles::getIndexById(defaultStyle);
-    m_density = static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density"));
+    m_density = std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density")), 1, 10);
 
     auto winSize = m_mainLayer->getContentSize();
     float cx = winSize.width / 2.f;
@@ -99,12 +101,12 @@ bool DecoPopup::setup(EditorUI* editorUI) {
         toggleMenu->addChild(lbl);
     };
 
-    makeToggle("Glow", m_includeGlow, menu_selector(DecoPopup::onToggleGlow), -145.f);
-    makeToggle("Hat sang", m_includeParticles, menu_selector(DecoPopup::onToggleParticles), -65.f);
-    makeToggle("Chi tiet vien", m_includeFrame, menu_selector(DecoPopup::onToggleFrame), 25.f);
+    makeToggle("Glow", m_includeGlow, menu_selector(DecoPopup::onToggleGlow), -168.f);
+    makeToggle("Hat sang", m_includeParticles, menu_selector(DecoPopup::onToggleParticles), -82.f);
+    makeToggle("Chi tiet vien", m_includeFrame, menu_selector(DecoPopup::onToggleFrame), 5.f);
 
     bool autoSelect = Mod::get()->getSettingValue<bool>("auto-deco-on-select");
-    makeToggle("Auto khi chon", autoSelect, menu_selector(DecoPopup::onToggleAutoSelect), 110.f);
+    makeToggle("Auto khi chon", autoSelect, menu_selector(DecoPopup::onToggleAutoSelect), 105.f);
 
     // Generate button
     auto actionMenu = CCMenu::create();
@@ -171,7 +173,9 @@ void DecoPopup::onToggleAutoSelect(CCObject* sender) {
 }
 
 void DecoPopup::onGenerate(CCObject*) {
-    auto const& preset = DecoStyles::getAll()[m_styleIndex];
+    auto const& all = DecoStyles::getAll();
+    if (all.empty()) return;
+    auto const& preset = all[m_styleIndex % all.size()];
     DecoGenerationOptions opts;
     opts.styleId = preset.id;
     opts.prompt = m_promptInput ? m_promptInput->getString() : "";

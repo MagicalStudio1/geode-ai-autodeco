@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 
@@ -34,7 +35,9 @@ class $modify(AIDecoEditorUI, EditorUI) {
     }
 
     void onOpenAIDecoPopup(CCObject*) {
-        DecoPopup::create(this)->show();
+        if (auto* popup = DecoPopup::create(this)) {
+            popup->show();
+        }
     }
 
     void selectObject(GameObject* obj, bool ignoreFilter) {
@@ -47,7 +50,7 @@ class $modify(AIDecoEditorUI, EditorUI) {
 
         DecoGenerationOptions opts;
         opts.styleId = Mod::get()->getSettingValue<std::string>("default-style");
-        opts.density = static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density"));
+        opts.density = std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density")), 1, 10);
 
         auto res = AIDecoEngine::decorateSelectedObjects(this, opts);
         if (res.createdCount > 0) {

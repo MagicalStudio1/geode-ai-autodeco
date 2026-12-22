@@ -4,7 +4,7 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
 
-class DecoPopup : public geode::Popup<EditorUI*> {
+class DecoPopup : public geode::Popup {
 protected:
     EditorUI* m_editorUI = nullptr;
     int m_styleIndex = 0;
@@ -20,7 +20,7 @@ protected:
     cocos2d::CCLabelBMFont* m_statusLabel = nullptr;
     geode::TextInput* m_promptInput = nullptr;
 
-    bool setup(EditorUI* editorUI) override;
+    bool init(EditorUI* editorUI);
     void refreshStyleUI();
 
     void onPrevStyle(cocos2d::CCObject*);
