@@ -1,40 +1,35 @@
 #pragma once
 
-#include <random>
+#include <Geode/Geode.hpp>
 #include <string>
 #include <vector>
-#include <Geode/Geode.hpp>
-#include "DecoStyles.hpp"
+#include "core/Deco.hpp"
 
-struct DecoGenerationOptions {
-    std::string styleId = "neon";
-    std::string prompt = "";       // Optional imagination text prompt
-    int density = 5;               // 1 - 10
-    float creativity = 0.6f;       // 0.0 - 1.0 (jitter / variation)
-    uint32_t seed = 0;             // 0 = random each run
-    bool includeGlow = true;
-    bool includeParticles = true;
-    bool includeFrameDetails = true;
-};
-
-struct GeneratedDecoResult {
-    int createdCount = 0;
-    uint32_t usedSeed = 0;
+struct GeneratedDeco {
+    geode::Ref<cocos2d::CCArray> objects;
+    geode::Ref<UndoObject> undo;
+    int count = 0;
     std::string summary;
 };
 
 namespace AIDecoEngine {
-    GeneratedDecoResult decorateSelectedObjects(
-        EditorUI* editorUI,
-        const DecoGenerationOptions& options
+    // Cac object dang chon co the trang tri (bo qua trigger, portal, orb, deco khong va cham).
+    geode::Ref<cocos2d::CCArray> collectTargets(EditorUI* editorUI);
+
+    GeneratedDeco generate(
+        LevelEditorLayer* layer,
+        cocos2d::CCArray* targets,
+        deco::Options const& options
     );
 
-    GeneratedDecoResult decorateObject(
-        LevelEditorLayer* editorLayer,
-        GameObject* target,
-        const DecoStylePreset& preset,
-        const DecoGenerationOptions& options,
-        std::mt19937& rng,
-        cocos2d::CCArray* outCreated
-    );
+    // Xoa lan sinh deco nay (dung cho nut "Bo" khi xem truoc).
+    void discard(EditorUI* editorUI, GeneratedDeco const& result);
+
+    // Deco do mod tao (NoTouch + kenh mau 800-999).
+    geode::Ref<cocos2d::CCArray> findDeco(LevelEditorLayer* layer);
+    // Xoa va ghi mot buoc Undo.
+    void removeDeco(EditorUI* editorUI, cocos2d::CCArray* objects);
+
+    deco::Options optionsFromSettings();
+    uint32_t randomSeed();
 }

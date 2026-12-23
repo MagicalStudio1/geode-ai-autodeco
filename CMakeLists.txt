@@ -4,13 +4,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(AIAutoDeco VERSION 1.0.0)
+project(AIAutoDeco VERSION 1.1.0)
 
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
-    src/DecoStyles.cpp
+    src/core/Styles.cpp
+    src/core/Prompt.cpp
+    src/core/Planner.cpp
+    src/ai/Brain.cpp
+    src/ai/Taste.cpp
     src/AIDecoEngine.cpp
     src/DecoPopup.cpp
+    src/PreviewBar.cpp
 )
 
 if (NOT DEFINED ENV{GEODE_SDK})

@@ -1,22 +1,22 @@
-#include <algorithm>
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 
+#include <unordered_set>
+
 #include "AIDecoEngine.hpp"
 #include "DecoPopup.hpp"
-#include "DecoStyles.hpp"
 
 using namespace geode::prelude;
 
 class $modify(AIDecoEditorUI, EditorUI) {
     struct Fields {
         bool isAutoDecorating = false;
+        std::unordered_set<int> decorated;  // uniqueID, tranh deco chong khi chon lai
     };
 
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
 
-        // Add "AI Deco" button to the right-side editor buttons menu
         if (auto* menu = this->getChildByID("editor-buttons-menu")) {
             auto spr = ButtonSprite::create("AI\nDeco", "goldFont.fnt", "GJ_button_04.png", 0.5f);
             spr->setScale(0.62f);
@@ -45,16 +45,17 @@ class $modify(AIDecoEditorUI, EditorUI) {
 
         if (!obj || m_fields->isAutoDecorating) return;
         if (!Mod::get()->getSettingValue<bool>("auto-deco-on-select")) return;
+        if (m_fields->decorated.contains(obj->m_uniqueID)) return;
 
         m_fields->isAutoDecorating = true;
 
-        DecoGenerationOptions opts;
-        opts.styleId = Mod::get()->getSettingValue<std::string>("default-style");
-        opts.density = std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density")), 1, 10);
-
-        auto res = AIDecoEngine::decorateSelectedObjects(this, opts);
-        if (res.createdCount > 0) {
-            Notification::create(res.summary, NotificationIcon::Info)->show();
+        auto targets = AIDecoEngine::collectTargets(this);
+        if (targets->count() > 0) {
+            auto res = AIDecoEngine::generate(m_editorLayer, targets, AIDecoEngine::optionsFromSettings());
+            if (res.count > 0) {
+                m_fields->decorated.insert(obj->m_uniqueID);
+                Notification::create(res.summary, NotificationIcon::Info)->show();
+            }
         }
 
         m_fields->isAutoDecorating = false;
