@@ -1,6 +1,11 @@
 # AI Auto Deco (Geode mod cho Geometry Dash 2.2091)
 
-Tự động trang trí block đang chọn trong Editor. Chạy **offline** bằng bộ sinh theo luật (chưa gọi mô hình AI nào).
+Tự động trang trí block đang chọn trong Editor. Chạy **offline**, không cần API.
+
+## AI trong mod
+- Mạng nơ-ron nhỏ (`src/ai/Brain.*`) đoán phong cách, màu, mức độ từ câu mô tả. Huấn luyện bằng câu tổng hợp (`tools/train_brain.py`), không phải mô hình ngôn ngữ lớn.
+- Bộ học sở thích (`src/ai/Taste.*`) học từ **Giữ / Thử lại / Bỏ**, dùng cho nút **AI chọn**.
+- Việc đặt object vẫn theo luật.
 
 ## v1.1
 - 20 phong cách: Ocean, Sakura, Retro, Cyberpunk, Hell, Space, Nature, Ice, Minimalist, Extreme Glow, Ancient, Technology, Heaven, Volcano, Abstract, Industrial, Vaporwave, Deep Ocean, Fantasy, Monochrome.
@@ -15,7 +20,7 @@ Tự động trang trí block đang chọn trong Editor. Chạy **offline** bằ
 
 ## Cách dùng
 1. Chọn các block trong Editor, nhấn **AI Deco**.
-2. Chọn phong cách, nhấn **Xem trước** (hoặc **Ngẫu nhiên**).
+2. Chọn phong cách, nhấn **Xem trước** (hoặc **AI chọn**).
 3. Trên thanh phía trên, chọn **Giữ**, **Thử lại** hoặc **Bỏ**.
 
 ## Build
@@ -26,7 +31,7 @@ Hoặc push lên GitHub, workflow `Build Geode Mod` sẽ build Win64, Android64,
 
 Test phần lõi (không cần Geode):
 ```bash
-g++ -std=c++20 tests/test_core.cpp src/core/*.cpp -o test_core && ./test_core
+g++ -std=c++20 tests/test_core.cpp src/core/*.cpp src/ai/*.cpp -o test_core && ./test_core
 ```
 
 ## Cấu trúc

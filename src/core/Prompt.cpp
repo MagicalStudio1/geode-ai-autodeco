@@ -4,10 +4,9 @@
 #include <initializer_list>
 
 namespace deco {
-namespace {
 
 // Ha chu thuong va bo dau tieng Viet, tach tu bang dau cach: " bang phat sang ".
-std::string normalize(std::string const& s) {
+std::string normalizePrompt(std::string const& s) {
     static std::pair<char const*, char> const groups[] = {
         {"àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ", 'a'},
         {"èéẻẽẹêềếểễệÈÉẺẼẸÊỀẾỂỄỆ", 'e'},
@@ -45,11 +44,9 @@ std::string normalize(std::string const& s) {
     return out;
 }
 
-} // namespace
-
 PromptResult parsePrompt(std::string const& prompt) {
     PromptResult r;
-    std::string p = normalize(prompt);
+    std::string p = normalizePrompt(prompt);
     if (p == " ") return r;
 
     // Chi khop nguyen tu, tranh "do" khop "don gian" hay "to" khop "toi gian".

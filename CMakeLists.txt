@@ -11,6 +11,8 @@ add_library(${PROJECT_NAME} SHARED
     src/core/Styles.cpp
     src/core/Prompt.cpp
     src/core/Planner.cpp
+    src/ai/Brain.cpp
+    src/ai/Taste.cpp
     src/AIDecoEngine.cpp
     src/DecoPopup.cpp
     src/PreviewBar.cpp

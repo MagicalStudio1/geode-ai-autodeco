@@ -1,4 +1,6 @@
 #include "../src/core/Deco.hpp"
+#include "../src/ai/Brain.hpp"
+#include "../src/ai/Taste.hpp"
 
 #include <cstdio>
 #include <set>
@@ -110,6 +112,47 @@ int main() {
         each.intensity = 100;
         CHECK(!makePlan(wall, each).items.empty());
     }
+
+    // Mang no-ron: cau khong co tu khoa cua luat.
+    CHECK(parsePrompt("san ho va ca heo").styleId.empty());
+    CHECK(ai::understand("san hô và cá heo").styleId == "ocean");
+    CHECK(ai::understand("bánh răng và ống dẫn").styleId == "industrial");
+    CHECK(ai::understand("").styleId.empty());
+    CHECK(ai::understand("\xff\xfe").styleId.empty());
+    char const* held[][2] = {
+        {"cho mình cảnh có san hô và cá","ocean"}, {"muốn nhìn như đang lặn dưới biển","ocean"}, {"hoa đào rơi lãng mạn","sakura"},
+        {"game xèng ngày xưa","retro"}, {"phố đêm đầy đèn neon","cyberpunk"}, {"nơi quỷ sinh sống","hell"}, {"bay giữa các vì sao","space"},
+        {"khu rừng rậm rạp","nature"}, {"xứ sở tuyết trắng","ice"}, {"càng đơn giản càng tốt","minimalist"}, {"ngôi đền bỏ hoang từ xa xưa","ancient"},
+        {"bên trong máy tính","technology"}, {"trên chín tầng mây cùng thiên thần","heaven"}, {"dung nham sôi sục","volcano"},
+        {"xưởng máy đầy bánh răng","industrial"}, {"dưới vực biển tối đen có sứa","deep-ocean"}, {"vương quốc phù thủy","fantasy"},
+        {"chỉ hai màu đen và trắng","monochrome"}, {"frozen mountain","ice"}, {"spaceship among planets","space"},
+        {"lost temple in egypt","ancient"}, {"magic forest of wizards","fantasy"} };
+    int rules = 0, both = 0;
+    for (auto& h : held) {
+        rules += parsePrompt(h[0]).styleId == h[1];
+        both += ai::understand(h[0]).styleId == h[1];
+    }
+    std::printf("Hieu cau: chi tu khoa %d/22, them mang %d/22\n", rules, both);
+    CHECK(both > rules);
+
+    // Hoc so thich: giu hell, bo ocean.
+    ai::Taste taste;
+    Options like = o, dislike = o;
+    like.styleId = "hell";
+    dislike.styleId = "ocean";
+    for (int i = 0; i < 30; ++i) { taste.learn(like, true); taste.learn(dislike, false); }
+    CHECK(taste.score(like) > .8f && taste.score(dislike) < .2f);
+    int hell = 0;
+    for (uint32_t s = 1; s <= 100; ++s) hell += taste.suggest(o, s, false).styleId == "hell";
+    CHECK(hell > 60);
+    Options noGlow = o;
+    noGlow.glow = false;
+    CHECK(!taste.suggest(noGlow, 5, true).glow && taste.suggest(noGlow, 5, true).styleId == o.styleId);
+    ai::Taste copy;
+    copy.load(taste.save());
+    CHECK(copy.score(like) > .8f && copy.samples() == 60);
+    copy.load("rac");
+    CHECK(copy.samples() == 60);
 
     std::printf("%s\n", failures ? "CO LOI" : "OK");
     return failures != 0;

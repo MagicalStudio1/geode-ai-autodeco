@@ -1,6 +1,8 @@
 #include "DecoPopup.hpp"
 #include "AIDecoEngine.hpp"
 #include "PreviewBar.hpp"
+#include "ai/Brain.hpp"
+#include "ai/Taste.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -98,7 +100,9 @@ bool DecoPopup::init(EditorUI* editorUI) {
     slider->setPosition({ rx, 117.f });
     m_mainLayer->addChild(slider);
 
-    m_promptInput = TextInput::create(215.f, "Y tuong: ocean xanh lam");
+    m_promptInput = TextInput::create(215.f, "Mo ta: canh duoi day bien");
+    m_promptInput->setCommonFilter(CommonFilter::Any);
+    m_promptInput->setCallback([this](std::string const&) { this->refresh(); });
     m_promptInput->setPosition({ 122.f, 124.f });
     m_mainLayer->addChild(m_promptInput);
 
@@ -128,7 +132,7 @@ bool DecoPopup::init(EditorUI* editorUI) {
     m_mainLayer->addChild(m_seedInput);
 
     button("Xoa deco", "GJ_button_06.png", 85.f, 27.f, .7f, menu_selector(DecoPopup::onClear));
-    button("Ngau nhien", "GJ_button_02.png", 235.f, 27.f, .7f, menu_selector(DecoPopup::onRandom));
+    button("AI chon", "GJ_button_02.png", 235.f, 27.f, .7f, menu_selector(DecoPopup::onAIPick));
     button("Xem truoc", "GJ_button_01.png", 385.f, 27.f, .7f, menu_selector(DecoPopup::onPreview));
 
     this->refresh();
@@ -185,6 +189,14 @@ void DecoPopup::refresh() {
         m_styleButtons[i]->updateBGImage(static_cast<int>(i) == m_styleIndex ? "GJ_button_01.png" : "GJ_button_04.png");
     }
     m_styleDescLabel->setString(all[m_styleIndex].description.c_str());
+    // Cho nguoi dung thay AI hieu cau mo ta the nao.
+    if (m_promptInput) {
+        auto guess = ai::understand(std::string(m_promptInput->getString()));
+        if (!guess.styleId.empty()) {
+            m_styleDescLabel->setString(
+                fmt::format("AI hieu: {}", deco::styleById(guess.styleId).name).c_str());
+        }
+    }
     m_styleDescLabel->limitLabelWidth(220.f, .26f, .1f);
     m_mixLabel->setString(m_mixIndex < 0
         ? "Tron voi: khong"
@@ -234,7 +246,7 @@ void DecoPopup::onOption(CCObject* sender) {
     this->drawPreview();
 }
 
-void DecoPopup::start(bool randomStyle) {
+void DecoPopup::start(bool aiPick) {
     auto targets = AIDecoEngine::collectTargets(m_editorUI);
     if (targets->count() == 0) {
         Notification::create("Hay chon it nhat 1 block truoc!", NotificationIcon::Warning)->show();
@@ -245,28 +257,32 @@ void DecoPopup::start(bool randomStyle) {
     auto options = m_options;
     options.seed = AIDecoEngine::randomSeed();
     if (auto parsed = numFromString<uint32_t>(std::string(m_seedInput->getString()))) {
-        if (!randomStyle) options.seed = parsed.unwrap();
+        if (!aiPick) options.seed = parsed.unwrap();
     }
 
-    if (randomStyle) {
-        options.styleId = all[options.seed % all.size()].id;
-    } else {
-        options.styleId = all[m_styleIndex].id;
-        options.mixStyleId = m_mixIndex < 0 ? "" : all[m_mixIndex].id;
-        options.prompt = std::string(m_promptInput->getString());
+    options.styleId = all[m_styleIndex].id;
+    options.mixStyleId = m_mixIndex < 0 ? "" : all[m_mixIndex].id;
+    options.prompt = std::string(m_promptInput->getString());
+
+    auto const base = options;
+    bool const keepStyle = !ai::understand(options.prompt).styleId.empty();
+    if (aiPick) {
+        ai::Taste taste;
+        taste.load(Mod::get()->getSavedValue<std::string>("taste", ""));
+        options = taste.suggest(base, options.seed, keepStyle);
     }
 
     // Giu editorUI truoc khi dong popup.
     auto* editorUI = m_editorUI;
     this->onClose(nullptr);
-    PreviewBar::open(editorUI, targets, options);
+    PreviewBar::open(editorUI, targets, options, aiPick ? &base : nullptr, keepStyle);
 }
 
 void DecoPopup::onPreview(CCObject*) {
     this->start(false);
 }
 
-void DecoPopup::onRandom(CCObject*) {
+void DecoPopup::onAIPick(CCObject*) {
     this->start(true);
 }
 

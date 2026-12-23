@@ -1,4 +1,5 @@
 #include "Deco.hpp"
+#include "../ai/Brain.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -122,7 +123,7 @@ Plan makePlan(std::vector<Target> const& targets, Options const& options) {
     Plan plan;
     if (targets.empty()) return plan;
 
-    auto prompt = parsePrompt(options.prompt);
+    auto prompt = ai::understand(options.prompt);
     Style const& main = styleById(prompt.styleId.empty() ? options.styleId : prompt.styleId);
     Style const* mix = nullptr;
     if (!options.mixStyleId.empty() && options.mixStyleId != main.id) {

@@ -50,6 +50,8 @@ struct PromptResult {
 };
 
 PromptResult parsePrompt(std::string const& prompt);
+// Chu thuong, bo dau, tu cach nhau mot dau cach (co dau cach o hai dau).
+std::string normalizePrompt(std::string const& prompt);
 
 struct Target {
     float x = 0, y = 0;

@@ -24,7 +24,7 @@ protected:
     bool init(EditorUI* editorUI);
     void refresh();
     void drawPreview();
-    void start(bool randomStyle);
+    void start(bool aiPick);
 
     void onStyle(cocos2d::CCObject* sender);
     void onMix(cocos2d::CCObject* sender);
@@ -32,7 +32,7 @@ protected:
     void onIntensity(cocos2d::CCObject* sender);
     void onOption(cocos2d::CCObject* sender);
     void onPreview(cocos2d::CCObject*);
-    void onRandom(cocos2d::CCObject*);
+    void onAIPick(cocos2d::CCObject*);
     void onClear(cocos2d::CCObject*);
 
 public:

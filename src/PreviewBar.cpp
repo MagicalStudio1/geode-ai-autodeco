@@ -2,7 +2,8 @@
 
 using namespace geode::prelude;
 
-void PreviewBar::open(EditorUI* editorUI, CCArray* targets, deco::Options const& options) {
+void PreviewBar::open(EditorUI* editorUI, CCArray* targets, deco::Options const& options,
+    deco::Options const* base, bool keepStyle) {
     if (!editorUI) return;
     if (auto* old = editorUI->getChildByID("preview-bar"_spr)) {
         old->removeFromParent();
@@ -13,6 +14,9 @@ void PreviewBar::open(EditorUI* editorUI, CCArray* targets, deco::Options const&
         return;
     }
     bar->autorelease();
+    bar->m_aiPick = base != nullptr;
+    if (base) bar->m_base = *base;
+    bar->m_keepStyle = keepStyle;
     bar->setID("preview-bar"_spr);
     editorUI->addChild(bar, 100);
     bar->run();
@@ -54,17 +58,34 @@ void PreviewBar::run() {
     m_label->limitLabelWidth(300.f, .4f, .1f);
 }
 
+void PreviewBar::learn(bool kept) {
+    if (!m_result.count) return;
+    ai::Taste taste;
+    taste.load(Mod::get()->getSavedValue<std::string>("taste", ""));
+    taste.learn(m_options, kept);
+    Mod::get()->setSavedValue<std::string>("taste", taste.save());
+}
+
 void PreviewBar::onKeep(CCObject*) {
+    this->learn(true);
     this->removeFromParent();
 }
 
 void PreviewBar::onReroll(CCObject*) {
+    this->learn(false);
     AIDecoEngine::discard(m_editorUI, m_result);
     m_options.seed = AIDecoEngine::randomSeed();
+    if (m_aiPick) {
+        ai::Taste taste;
+        taste.load(Mod::get()->getSavedValue<std::string>("taste", ""));
+        // Giu nguyen cac lua chon goc cua nguoi dung khi de xuat lai.
+        m_options = taste.suggest(m_base, m_options.seed, m_keepStyle);
+    }
     this->run();
 }
 
 void PreviewBar::onDiscard(CCObject*) {
+    this->learn(false);
     AIDecoEngine::discard(m_editorUI, m_result);
     this->removeFromParent();
 }
