@@ -5,8 +5,9 @@ Mod Geode giúp **tự động trang trí (Auto Deco)** ngay khi chọn object t
 ## Tính năng nổi bật
 - **20 phong cách**: Neon, Nature, Tech, Modern, Hell, Space, Retro, Abstract Glow, Ocean, Sakura, Arcade, Cyberpunk, Ice, Desert, Ruins, Candy, Toxic, Steampunk, Cloud và Monochrome. Prompt có thể tự suy ra style; nếu không khớp chủ đề nào, style đang chọn được giữ nguyên.
 - **Ô nhập ý tưởng AI (Prompt)**: hỗ trợ tiếng Việt & tiếng Anh (ví dụ: `"băng phát sáng dày"`, `"lửa đỏ"`, `"vàng tối giản"`, `"tím galaxy"`).
-- **Chế độ Auto khi chọn object**: bật trong popup hoặc cài đặt mod để tự động deco ngay khi click chọn object.
-- **Hỗ trợ Undo (Ctrl+Z)**: toàn bộ deco sinh ra trong một lần đều gộp chung thành 1 bước Undo để hoàn tác dễ dàng.
+- **Preview trước khi áp dụng**: object xem trước hiển thị mờ trong Editor; Apply mới xác nhận và thêm một bước Undo, Cancel hoặc đóng popup sẽ xóa preview.
+- **Tự mở preview khi chọn object**: tùy chọn trong popup/cài đặt mở AI Deco và tạo preview tự động, nhưng không áp dụng nếu chưa nhấn Apply.
+- **Hỗ trợ Undo (Ctrl+Z)**: mỗi lần Apply được gộp thành một bước Undo.
 - **Tùy chỉnh chi tiết**: mật độ (1–10), bật/tắt Glow, Hạt sáng, Chi tiết viền.
 
 ## Cấu trúc dự án
@@ -35,6 +36,6 @@ geode-ai-autodeco/
 ## Cách sử dụng trong game
 1. Mở một level bất kỳ trong **Editor**.
 2. Chọn 1 hoặc nhiều object bạn muốn trang trí.
-3. Nhấn nút **AI Deco** ở thanh công cụ bên phải để mở bảng chọn phong cách, nhập ý tưởng và nhấn **Tu Dong Deco**.
-4. Nếu muốn tự động deco mỗi khi chọn object, hãy bật tùy chọn **Auto khi chon**.
-5. Nếu chưa ưng ý, nhấn **Ctrl+Z** để hoàn tác và nhấn lại để tạo biến thể (seed) mới.
+3. Nhấn **AI Deco** ở thanh công cụ bên phải, chọn phong cách/ý tưởng rồi nhấn **Preview**.
+4. Xem kết quả trong level; nhấn **Apply** để giữ và có thể dùng **Ctrl+Z**, hoặc **Cancel**/đóng popup để bỏ preview.
+5. Bật **Auto khi chon** nếu muốn mở popup và tạo preview tự động khi chọn object.

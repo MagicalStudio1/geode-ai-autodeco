@@ -13,7 +13,7 @@
     "settings": {
         "auto-deco-on-select": {
             "name": "Tu dong Deco khi chon object",
-            "description": "Khi bat, mod se tu dong sinh decoration ngay khi ban chon 1 object trong Editor.",
+            "description": "Khi bat, mo AI Deco va tao ban preview moi khi chon object; can Apply de xac nhan.",
             "type": "bool",
             "default": false
         },

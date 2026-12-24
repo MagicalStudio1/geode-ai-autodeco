@@ -1,10 +1,7 @@
-#include <algorithm>
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 
-#include "AIDecoEngine.hpp"
 #include "DecoPopup.hpp"
-#include "DecoStyles.hpp"
 
 using namespace geode::prelude;
 
@@ -47,16 +44,9 @@ class $modify(AIDecoEditorUI, EditorUI) {
         if (!Mod::get()->getSettingValue<bool>("auto-deco-on-select")) return;
 
         m_fields->isAutoDecorating = true;
-
-        DecoGenerationOptions opts;
-        opts.styleId = Mod::get()->getSettingValue<std::string>("default-style");
-        opts.density = std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("imagination-density")), 1, 10);
-
-        auto res = AIDecoEngine::decorateSelectedObjects(this, opts);
-        if (res.createdCount > 0) {
-            Notification::create(res.summary, NotificationIcon::Info)->show();
+        if (auto* popup = DecoPopup::create(this, true)) {
+            popup->show();
         }
-
         m_fields->isAutoDecorating = false;
     }
 };

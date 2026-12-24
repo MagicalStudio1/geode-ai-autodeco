@@ -13,15 +13,22 @@ struct DecoGenerationOptions {
     float creativity = 0.6f;       // 0.0 - 1.0 (jitter / variation)
     uint32_t seed = 0;             // 0 = random each run
     int maxObjects = 120;          // Safety budget per generation
+    bool previewOnly = false;      // Keep generated objects temporary until confirmed
     bool includeGlow = true;
     bool includeParticles = true;
     bool includeFrameDetails = true;
+};
+
+struct PreviewDecoObject {
+    GameObject* object = nullptr;
+    GLubyte finalOpacity = 255;
 };
 
 struct GeneratedDecoResult {
     int createdCount = 0;
     uint32_t usedSeed = 0;
     std::string summary;
+    std::vector<PreviewDecoObject> previewObjects;
 };
 
 namespace AIDecoEngine {

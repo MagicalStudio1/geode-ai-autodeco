@@ -282,8 +282,14 @@ GeneratedDecoResult decorateSelectedObjects(
         total.createdCount += r.createdCount;
     }
 
-    // Register undo action so user can cleanly press Ctrl+Z
-    if (createdAll->count() > 0 && editorUI->m_editorLayer->m_undoObjects) {
+    if (options.previewOnly) {
+        for (auto* obj : CCArrayExt<GameObject*>(createdAll)) {
+            const GLubyte finalOpacity = obj->getOpacity();
+            total.previewObjects.push_back({ obj, finalOpacity });
+            obj->setOpacity(static_cast<GLubyte>(std::max(36, static_cast<int>(finalOpacity * 0.42f))));
+        }
+    } else if (createdAll->count() > 0 && editorUI->m_editorLayer->m_undoObjects) {
+        // Register one undo action for all objects in this generation.
         auto* undoObj = UndoObject::createWithArray(createdAll, UndoCommand::Paste);
         if (undoObj) {
             editorUI->m_editorLayer->m_undoObjects->addObject(undoObj);
@@ -291,8 +297,13 @@ GeneratedDecoResult decorateSelectedObjects(
     }
 
     std::ostringstream oss;
-    oss << "Da tao " << total.createdCount << " deco (" << preset.displayName
-        << ") | Seed: " << seed;
+    if (options.previewOnly) {
+        oss << "Preview: " << total.createdCount << " deco (" << preset.displayName
+            << ") | Seed: " << seed;
+    } else {
+        oss << "Da tao " << total.createdCount << " deco (" << preset.displayName
+            << ") | Seed: " << seed;
+    }
     total.summary = oss.str();
 
     return total;
