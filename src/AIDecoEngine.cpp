@@ -5,6 +5,7 @@
 #include <cmath>
 #include <random>
 #include <sstream>
+#include <utility>
 
 using namespace geode::prelude;
 
@@ -28,6 +29,38 @@ bool rollChance(std::mt19937& rng, float chance) {
     return dist(rng) <= chance;
 }
 
+std::string foldVietnamese(std::string value) {
+    value = toLower(std::move(value));
+    const std::pair<const char*, const char*> replacements[] = {
+        {"á", "a"}, {"à", "a"}, {"ả", "a"}, {"ã", "a"}, {"ạ", "a"},
+        {"ă", "a"}, {"ắ", "a"}, {"ằ", "a"}, {"ẳ", "a"}, {"ẵ", "a"}, {"ặ", "a"},
+        {"â", "a"}, {"ấ", "a"}, {"ầ", "a"}, {"ẩ", "a"}, {"ẫ", "a"}, {"ậ", "a"},
+        {"é", "e"}, {"è", "e"}, {"ẻ", "e"}, {"ẽ", "e"}, {"ẹ", "e"},
+        {"ê", "e"}, {"ế", "e"}, {"ề", "e"}, {"ể", "e"}, {"ễ", "e"}, {"ệ", "e"},
+        {"í", "i"}, {"ì", "i"}, {"ỉ", "i"}, {"ĩ", "i"}, {"ị", "i"},
+        {"ó", "o"}, {"ò", "o"}, {"ỏ", "o"}, {"õ", "o"}, {"ọ", "o"},
+        {"ô", "o"}, {"ố", "o"}, {"ồ", "o"}, {"ổ", "o"}, {"ỗ", "o"}, {"ộ", "o"},
+        {"ơ", "o"}, {"ớ", "o"}, {"ờ", "o"}, {"ở", "o"}, {"ỡ", "o"}, {"ợ", "o"},
+        {"ú", "u"}, {"ù", "u"}, {"ủ", "u"}, {"ũ", "u"}, {"ụ", "u"},
+        {"ư", "u"}, {"ứ", "u"}, {"ừ", "u"}, {"ử", "u"}, {"ữ", "u"}, {"ự", "u"},
+        {"ý", "y"}, {"ỳ", "y"}, {"ỷ", "y"}, {"ỹ", "y"}, {"ỵ", "y"}, {"đ", "d"}
+    };
+    for (auto const& [from, to] : replacements) {
+        std::string needle = from;
+        std::string replacement = to;
+        size_t pos = 0;
+        while ((pos = value.find(needle, pos)) != std::string::npos) {
+            value.replace(pos, needle.size(), replacement);
+            pos += replacement.size();
+        }
+    }
+    for (char& ch : value) {
+        unsigned char c = static_cast<unsigned char>(ch);
+        if (!std::isalnum(c)) ch = ' ';
+    }
+    return value;
+}
+
 // Parse Vietnamese/English imagination prompt keywords to creatively shift palette & mood
 struct PromptModifiers {
     bool hasColorOverride = false;
@@ -42,11 +75,19 @@ PromptModifiers parsePrompt(const std::string& rawPrompt) {
     PromptModifiers mod;
     if (rawPrompt.empty()) return mod;
 
-    std::string p = toLower(rawPrompt);
+    const std::string p = foldVietnamese(rawPrompt);
 
     auto contains = [&](std::initializer_list<const char*> words) {
-        for (auto w : words) {
-            if (p.find(w) != std::string::npos) return true;
+        for (auto word : words) {
+            const std::string term = foldVietnamese(word);
+            size_t pos = p.find(term);
+            while (pos != std::string::npos) {
+                const bool leftBoundary = pos == 0 || p[pos - 1] == ' ';
+                const size_t end = pos + term.size();
+                const bool rightBoundary = end == p.size() || p[end] == ' ';
+                if (leftBoundary && rightBoundary) return true;
+                pos = p.find(term, pos + 1);
+            }
         }
         return false;
     };
@@ -166,10 +207,12 @@ GeneratedDecoResult decorateObject(
     auto promptMod = parsePrompt(options.prompt);
     float densityFactor = (std::clamp(options.density, 1, 10) / 5.0f) * promptMod.densityBoost;
 
+    const int objectBudget = std::clamp(options.maxObjects, 0, 1000);
     auto emitGroup = [&](const std::vector<DecoPieceRule>& rules, int baseRepeats, bool isGlow) {
         int repeats = std::max(1, static_cast<int>(std::round(baseRepeats * densityFactor)));
-        for (int r = 0; r < repeats; ++r) {
+        for (int r = 0; r < repeats && res.createdCount < objectBudget; ++r) {
             for (auto const& rule : rules) {
+                if (res.createdCount >= objectBudget) break;
                 if (!rollChance(rng, std::clamp(rule.spawnChance * (0.7f + 0.3f * options.creativity), 0.1f, 1.0f))) {
                     continue;
                 }
@@ -183,6 +226,7 @@ GeneratedDecoResult decorateObject(
 
     // Always place base overlays (1x pass for clean structure)
     for (auto const& rule : preset.baseOverlays) {
+        if (res.createdCount >= objectBudget) break;
         if (rollChance(rng, rule.spawnChance)) {
             if (auto* created = spawnRuleObject(editorLayer, target, rule, options, promptMod, rng, false)) {
                 if (outCreated) outCreated->addObject(created);
@@ -228,8 +272,13 @@ GeneratedDecoResult decorateSelectedObjects(
     auto const& preset = DecoStyles::getById(options.styleId);
     auto* createdAll = CCArray::create();
 
+    const int totalBudget = std::clamp(options.maxObjects, 0, 1000);
     for (auto* obj : CCArrayExt<GameObject*>(targets)) {
-        auto r = decorateObject(editorUI->m_editorLayer, obj, preset, options, rng, createdAll);
+        const int remaining = totalBudget - total.createdCount;
+        if (remaining <= 0) break;
+        auto objectOptions = options;
+        objectOptions.maxObjects = remaining;
+        auto r = decorateObject(editorUI->m_editorLayer, obj, preset, objectOptions, rng, createdAll);
         total.createdCount += r.createdCount;
     }
 

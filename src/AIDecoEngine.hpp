@@ -12,6 +12,7 @@ struct DecoGenerationOptions {
     int density = 5;               // 1 - 10
     float creativity = 0.6f;       // 0.0 - 1.0 (jitter / variation)
     uint32_t seed = 0;             // 0 = random each run
+    int maxObjects = 120;          // Safety budget per generation
     bool includeGlow = true;
     bool includeParticles = true;
     bool includeFrameDetails = true;

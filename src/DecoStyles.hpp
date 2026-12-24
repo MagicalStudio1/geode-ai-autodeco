@@ -44,4 +44,5 @@ namespace DecoStyles {
     const std::vector<DecoStylePreset>& getAll();
     const DecoStylePreset& getById(const std::string& id);
     int getIndexById(const std::string& id);
+    std::string inferStyleId(const std::string& prompt, const std::string& fallbackId);
 }

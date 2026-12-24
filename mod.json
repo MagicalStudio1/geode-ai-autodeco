@@ -7,9 +7,9 @@
     },
     "id": "custom.ai-auto-deco",
     "name": "AI Auto Deco",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "Antigravity",
-    "description": "Tu dong trang tri (Auto Deco) khi chon object bang tri tuong tuong AI voi nhieu phong cach da dang.",
+    "description": "Trang tri level Geometry Dash bang bo may AI quy tac chay offline, khong can API hay khoa dich vu.",
     "settings": {
         "auto-deco-on-select": {
             "name": "Tu dong Deco khi chon object",
@@ -30,7 +30,19 @@
                 "hell",
                 "space",
                 "retro",
-                "glow"
+                "glow",
+                "ocean",
+                "sakura",
+                "arcade",
+                "cyberpunk",
+                "ice",
+                "desert",
+                "ruins",
+                "candy",
+                "toxic",
+                "steampunk",
+                "cloud",
+                "mono"
             ]
         },
         "imagination-density": {
@@ -40,18 +52,6 @@
             "default": 5,
             "min": 1,
             "max": 10
-        },
-        "ai-api-endpoint": {
-            "name": "AI API Endpoint (Tuy chon)",
-            "description": "De trong neu dung che do AI Procedural offline. Ho tro endpoint tuong thich OpenAI/Gemini.",
-            "type": "string",
-            "default": ""
-        },
-        "ai-api-key": {
-            "name": "AI API Key (Tuy chon)",
-            "description": "API Key de kich hoat che do tri tuong tuong bang LLM thuc te.",
-            "type": "string",
-            "default": ""
         }
     }
 }

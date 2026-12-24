@@ -1,5 +1,10 @@
 #include "DecoStyles.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <utility>
+
 namespace DecoStyles {
 
 static std::vector<DecoStylePreset> s_presets = {
@@ -183,21 +188,99 @@ static std::vector<DecoStylePreset> s_presets = {
 };
 
 const std::vector<DecoStylePreset>& getAll() {
+    static const bool expanded = [] {
+        struct ExtraStyle {
+            const char* id;
+            const char* name;
+            const char* description;
+            ColorRGB primary;
+            ColorRGB secondary;
+            ColorRGB glow;
+        };
+        const std::array<ExtraStyle, 12> extras = {{
+            {"ocean", "Ocean / Abyss", "Coral, bubbles and deep-water light.", {20, 190, 235}, {65, 245, 195}, {110, 225, 255}},
+            {"sakura", "Sakura / Blossom", "Soft blossom pink with calm luminous accents.", {255, 125, 190}, {255, 220, 235}, {255, 165, 215}},
+            {"arcade", "Arcade / Pixel", "Classic arcade colors and sharp blocky rhythm.", {255, 205, 45}, {255, 70, 195}, {75, 240, 255}},
+            {"cyberpunk", "Cyberpunk / City", "Electric signs and futuristic city contrast.", {110, 65, 255}, {35, 230, 255}, {225, 65, 255}},
+            {"ice", "Ice / Glacier", "Glacial blue, crisp edges and pale light.", {95, 205, 255}, {215, 250, 255}, {145, 235, 255}},
+            {"desert", "Desert / Dune", "Sandstone, sunset amber and warm highlights.", {220, 140, 55}, {255, 205, 105}, {255, 175, 65}},
+            {"ruins", "Ruins / Temple", "Ancient stone, muted gold and overgrown detail.", {170, 135, 75}, {115, 185, 105}, {235, 200, 115}},
+            {"candy", "Candy / Sweet", "Playful pastel pink, mint and bright sparkle.", {255, 115, 190}, {110, 245, 205}, {255, 205, 235}},
+            {"toxic", "Toxic / Reactor", "Acid green with high-contrast industrial accents.", {145, 240, 35}, {45, 205, 135}, {200, 255, 80}},
+            {"steampunk", "Steampunk / Brass", "Brass machinery, copper and warm glints.", {195, 115, 55}, {245, 195, 90}, {255, 165, 75}},
+            {"cloud", "Cloud / Celestial", "Bright sky tones, soft gold and airy highlights.", {125, 195, 255}, {255, 225, 140}, {215, 240, 255}},
+            {"mono", "Monochrome / Graphite", "A restrained grayscale look with clean contrast.", {215, 220, 230}, {115, 125, 145}, {245, 245, 250}}
+        }};
+
+        for (auto const& extra : extras) {
+            auto preset = s_presets.front();
+            preset.id = extra.id;
+            preset.displayName = extra.name;
+            preset.description = extra.description;
+            preset.primaryColor = extra.primary;
+            preset.secondaryColor = extra.secondary;
+            preset.glowColor = extra.glow;
+            auto recolor = [&](std::vector<DecoPieceRule>& rules) {
+                for (size_t i = 0; i < rules.size(); ++i) {
+                    rules[i].tint = (i % 3 == 0) ? extra.primary : ((i % 3 == 1) ? extra.secondary : extra.glow);
+                }
+            };
+            recolor(preset.baseOverlays);
+            recolor(preset.glowLayers);
+            recolor(preset.accentParticles);
+            recolor(preset.frameDetails);
+            s_presets.push_back(std::move(preset));
+        }
+        return true;
+    }();
+    (void)expanded;
     return s_presets;
 }
 
 const DecoStylePreset& getById(const std::string& id) {
-    for (auto const& preset : s_presets) {
+    for (auto const& preset : getAll()) {
         if (preset.id == id) return preset;
     }
     return s_presets.front();
 }
 
 int getIndexById(const std::string& id) {
-    for (size_t i = 0; i < s_presets.size(); ++i) {
-        if (s_presets[i].id == id) return static_cast<int>(i);
+    auto const& styles = getAll();
+    for (size_t i = 0; i < styles.size(); ++i) {
+        if (styles[i].id == id) return static_cast<int>(i);
     }
     return 0;
+}
+
+std::string inferStyleId(const std::string& prompt, const std::string& fallbackId) {
+    std::string text = prompt;
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    const std::pair<const char*, const char*> terms[] = {
+        {"ocean", "ocean"}, {"bien", "ocean"}, {"biển", "ocean"}, {"underwater", "ocean"},
+        {"sakura", "sakura"}, {"cherry blossom", "sakura"}, {"hoa anh dao", "sakura"}, {"hoa anh đào", "sakura"},
+        {"arcade", "arcade"}, {"pixel", "arcade"}, {"retro", "retro"}, {"vaporwave", "retro"},
+        {"cyberpunk", "cyberpunk"}, {"city", "cyberpunk"}, {"thanh pho", "cyberpunk"}, {"thành phố", "cyberpunk"},
+        {"ice", "ice"}, {"glacier", "ice"}, {"bang", "ice"}, {"băng", "ice"},
+        {"desert", "desert"}, {"dune", "desert"}, {"sa mac", "desert"}, {"sa mạc", "desert"},
+        {"ruins", "ruins"}, {"temple", "ruins"}, {"den tho", "ruins"}, {"đền thờ", "ruins"},
+        {"candy", "candy"}, {"sweet", "candy"}, {"kẹo", "candy"},
+        {"toxic", "toxic"}, {"reactor", "toxic"}, {"doc hai", "toxic"}, {"độc", "toxic"},
+        {"steampunk", "steampunk"}, {"brass", "steampunk"}, {"steam", "steampunk"},
+        {"cloud", "cloud"}, {"celestial", "cloud"}, {"sky", "cloud"}, {"may", "cloud"}, {"mây", "cloud"},
+        {"monochrome", "mono"}, {"grayscale", "mono"}, {"den trang", "mono"}, {"đen trắng", "mono"},
+        {"forest", "nature"}, {"rung", "nature"}, {"rừng", "nature"},
+        {"sci-fi", "tech"}, {"technology", "tech"}, {"tech", "tech"},
+        {"hell", "hell"}, {"lava", "hell"}, {"fire", "hell"}, {"lua", "hell"}, {"lửa", "hell"},
+        {"galaxy", "space"}, {"space", "space"}, {"vu tru", "space"}, {"vũ trụ", "space"},
+        {"minimal", "modern"}, {"modern", "modern"}, {"toi gian", "modern"}, {"tối giản", "modern"},
+        {"glow", "glow"}, {"abstract", "glow"}
+    };
+    for (auto const& [term, styleId] : terms) {
+        if (text.find(term) != std::string::npos) return styleId;
+    }
+    return fallbackId;
 }
 
 } // namespace DecoStyles

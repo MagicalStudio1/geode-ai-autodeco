@@ -21,7 +21,7 @@ bool DecoPopup::init(EditorUI* editorUI) {
     if (!Popup::init(410.f, 270.f)) return false;
 
     m_editorUI = editorUI;
-    this->setTitle("AI Auto Deco - Tri Tuong Tuong");
+    this->setTitle("AI Auto Deco - Offline AI");
 
     auto defaultStyle = Mod::get()->getSettingValue<std::string>("default-style");
     m_styleIndex = DecoStyles::getIndexById(defaultStyle);
@@ -60,7 +60,7 @@ bool DecoPopup::init(EditorUI* editorUI) {
     m_mainLayer->addChild(m_styleDescLabel);
 
     // Imagination prompt input
-    auto promptTitle = CCLabelBMFont::create("Y tuong AI (VD: bang phat sang, lua day, gold minimal):", "bigFont.fnt");
+    auto promptTitle = CCLabelBMFont::create("AI offline: y tuong, mau sac, mat do (khong can API):", "bigFont.fnt");
     promptTitle->setScale(0.28f);
     promptTitle->setPosition({ cx, winSize.height - 106.f });
     m_mainLayer->addChild(promptTitle);
@@ -175,10 +175,16 @@ void DecoPopup::onToggleAutoSelect(CCObject* sender) {
 void DecoPopup::onGenerate(CCObject*) {
     auto const& all = DecoStyles::getAll();
     if (all.empty()) return;
+    const std::string prompt = m_promptInput ? m_promptInput->getString() : "";
+    if (!prompt.empty()) {
+        const std::string inferred = DecoStyles::inferStyleId(prompt, all[m_styleIndex % all.size()].id);
+        m_styleIndex = DecoStyles::getIndexById(inferred);
+        this->refreshStyleUI();
+    }
     auto const& preset = all[m_styleIndex % all.size()];
     DecoGenerationOptions opts;
     opts.styleId = preset.id;
-    opts.prompt = m_promptInput ? m_promptInput->getString() : "";
+    opts.prompt = prompt;
     opts.density = m_density;
     opts.creativity = m_creativity;
     opts.includeGlow = m_includeGlow;
